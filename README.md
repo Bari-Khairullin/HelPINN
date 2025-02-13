@@ -41,4 +41,4 @@ notebooks/ \
 .gitignore \
 setup.py \
 requirements.txt                          # Works poorly for now \
-README.md \
+README.md
