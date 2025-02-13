@@ -141,7 +141,7 @@ class Plasma1D:
         k = eps * k_L
         return (x.astype(np_float), k.astype(np_complex))
     
-    def plot_field(self, x, field, reimag=True, abs=True):
+    def plot_field(self, x, field, reimag=False, abs=True):
         if isinstance(field, torch.Tensor):
             field = field.detach().cpu()
             x = x.detach().cpu()
