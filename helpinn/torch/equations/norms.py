@@ -2,15 +2,25 @@ import torch
 
 class Lp_norm:
     """Instances are callable.
-    Relies on torch.linalg.norm,
-    is needed to pass to the Equation
+    Needed to pass to the Equation
     """
-    def __init__(self, p=2):
+    def __init__(self, p=2, root=False):
         self.p = p
+        self.root = root
         pass
 
     def __call__(self, x):
-        result = torch.linalg.norm(
-            x, ord=self.p
-        )
-        return result
+        """Returns Lp norm without
+        taking the p-root by default.
+
+        Args:
+            x (torch.tensor): tensor to take norm
+
+        Returns:
+            torch.tensor: shape (1,)
+        """
+        pows = torch.pow(torch.abs(x), self.p)
+        norm = torch.sum(pows)
+        if self.root:
+            norm = torch.pow(norm, 1/self.p)
+        return norm
