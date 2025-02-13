@@ -68,17 +68,21 @@ class TBC_1D_Left(Equation):
         residual -= 2j * k_inc * A * torch.exp(1j * k_inc * x)
         return residual
     
-    def __call__(self, model: nn.Module):
-        """Return weighted norm of residuals
+    def __call__(self, model: nn.Module, weighted: bool=False):
+        """Return norm of residuals
 
         Args:
             model (nn.Module): differentiable model function
+            weighted (bool): whether to multiply by the weight
 
         Returns:
             torch.tensor: result of shape (1,)
         """
         residual = self.get_pointwise_residual(model=model)
-        return super().__call__(residual)
+        if weighted:
+            residual *= self.weight
+        return residual
+
 
 class TBC_1D_Right(Equation):
     def __init__(
@@ -138,15 +142,19 @@ class TBC_1D_Right(Equation):
         residual -= 1j * k_out * u
         return residual
     
-    def __call__(self, model: nn.Module):
-        """Return weighted norm of residuals
+    def __call__(self, model: nn.Module, weighted: bool=False):
+        """Return norm of residuals
 
         Args:
             model (nn.Module): differentiable model function
+            weighted (bool): whether to multiply by the weight
 
         Returns:
             torch.tensor: result of shape (1,)
         """
         residual = self.get_pointwise_residual(model=model)
-        return super().__call__(residual)
+        if weighted:
+            residual *= self.weight
+        return residual
+
     
