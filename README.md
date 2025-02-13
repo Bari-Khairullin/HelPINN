@@ -4,41 +4,41 @@ Physics-Informed Neural Networks for Solving the Helmholtz Equation with Complex
 
 ## Repository Structure
 
-helpinn/ \
+**helpinn/** \
 │ \
-├── physics/ \
-│   ├── problems/ \
+├── **physics/** \
+│   ├── **problems/** \
 │   │   └── plasma1D.py                 # Data generation for the 1D Helmholtz problem \
-│   └── solvers/ \
+│   └── **solvers/** \
 │       └── semi_analytical_1d.py       # Solver for plasma1D \
 │ \
-├── torch/ \
-│   ├── activations/ \
+├── **torch/** \
+│   ├── **activations/** \
 │   │   └── activation_modules.py        # Activation functions for neural networks \
-│   ├── dataset/ \
+│   ├── **dataset/** \
 │   │   └── dataset_class.py             # Dataset to handle training and validation \
-│   ├── equations/ \
+│   ├── **equations/** \
 │   │   ├── differentiation.py            # Differential operators \
 │   │   ├── equation_class.py             # Main class to handle different kinds of equations \
 │   │   ├── norms.py                      # Lp norm implementation \
 │   │   ├── data_eqn.py                   # Equation to fit data \
 │   │   ├── helmholtz.py                  # Equation to fit Helmholtz PDE \
 │   │   └── bc_1D_transparent.py         # Equations of Transparent Boundary Conditions for 1D scattering problem \
-│   └── models/ \
+│   └── **models/** \
 │       └── FNN_module.py                 # Fully-Connected Neural Network with Fourier Features and complex parameters \
 │ \
-├── training/ \
+├── **training/** \
 │   └── trainer.py                        # Class to train and track \
 │ \
-└── utils/ \
+└── **utils/** \
     ├── autodict.py                       # Class for convenient loss tracking \
     └── dtypes.py                         # Control all parameters and tensors dtypes from here \
 
-notebooks/ \
+**notebooks/** \
 ├── 1.1-data-expressiveness.ipynb        # Notebook with data fitting example \
 └── 1.2-PINN-baseline.ipynb              # Notebook with PINN fitting example \
 
 .gitignore \
 setup.py \
 requirements.txt                          # Works poorly for now \
-README.md
+README.md \
