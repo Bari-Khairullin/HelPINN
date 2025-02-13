@@ -13,3 +13,4 @@ class Lp_norm:
         result = torch.linalg.norm(
             x, ord=self.p
         )
+        return result
