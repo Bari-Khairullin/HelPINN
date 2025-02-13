@@ -74,4 +74,4 @@ class FNN(nn.Module):
         u = self.model(x)
         if self.dtype == torch_float:
             u = torch.view_as_complex(u)
-        return u
+        return u.view(-1, 1)
