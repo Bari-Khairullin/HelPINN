@@ -51,7 +51,7 @@ class Plasma1D:
         k_L = 2 * np.pi / L
         sim_size = x_phys[1] - x_phys[0]
         max_eps = max(1, np.sqrt(np.abs(eps_plasma)))
-        if amount_pts is not None:
+        if amount_pts is None:
             amount_pts = int(
                 k_L * max_eps * sim_size * densify
             )
