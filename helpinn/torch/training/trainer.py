@@ -34,8 +34,8 @@ class Trainer:
         self.optimizer = optimizer
         self.device = model.device
         self.loss_history = {
-            'train': AutoDict(),
-            'val': AutoDict()
+            'train': AutoDictList(),
+            'val': AutoDictList()
         }
         pass
     
