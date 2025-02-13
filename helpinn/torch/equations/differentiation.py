@@ -84,7 +84,6 @@ def derivative(
     Returns:
         _type_: _description_
     """
-    assert u.shape[1] == 1
     assert x.dtype == torch_float
     assert direction < x.shape[1]
     device = x.device
