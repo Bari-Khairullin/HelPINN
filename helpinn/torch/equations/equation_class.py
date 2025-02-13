@@ -27,16 +27,3 @@ class Equation:
         self.norm = norm
         self.weight = weight
         pass
-
-    def __call__(self, residual: torch.tensor):
-        """Handle weighting and norm
-
-        Args:
-            residual (torch.tensor):
-                Tensor of shape (n_samples, 1)
-                of deviations of the equation from
-                being zero
-        Returns:
-            torch.tensor: resulting weight*norm(residual)
-        """
-        return self.weight * self.norm(residual)
