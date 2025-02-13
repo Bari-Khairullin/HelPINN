@@ -1,4 +1,5 @@
 import torch
+from torch import nn
 class Equation:
     """All equations in the project are subclasses
     of this class.
@@ -27,3 +28,21 @@ class Equation:
         self.norm = norm
         self.weight = weight
         pass
+
+    def __call__(self, model: nn.Module, weighted=False):
+        """Return norm of residuals.
+        get_pointwise_residual is specified
+        by the subclass of Equation class.
+
+        Args:
+            model (nn.Module): differentiable model function
+            weighted (bool): whether to multiply by the weight
+
+        Returns:
+            torch.tensor: result of shape (1,)
+        """
+        residual = self.get_pointwise_residual(model=model)
+        norm = self.norm(residual)
+        if weighted:
+            norm *= self.weight
+        return norm

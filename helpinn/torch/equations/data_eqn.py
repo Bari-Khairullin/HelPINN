@@ -57,18 +57,3 @@ class DataEqn(Equation):
 
         residual = u - u_true
         return residual
-    
-    def __call__(self, model: nn.Module, weighted=False):
-        """Return norm of residuals
-
-        Args:
-            model (nn.Module): differentiable model function
-            weighted (bool): whether to multiply by the weight
-
-        Returns:
-            torch.tensor: result of shape (1,)
-        """
-        residual = self.get_pointwise_residual(model=model)
-        if weighted:
-            residual *= self.weight
-        return residual
