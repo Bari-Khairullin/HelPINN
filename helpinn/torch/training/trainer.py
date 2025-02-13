@@ -4,7 +4,7 @@ import softadapt
 
 from helpinn.torch.dataset import Dataset
 from helpinn.utils.dtypes import *
-from helpinn.utils.autodict import AutoDict
+from helpinn.utils.autodict import AutoDictList
 
 from tqdm import tqdm
 import numpy as np
