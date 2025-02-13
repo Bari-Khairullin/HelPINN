@@ -16,7 +16,7 @@ class FNN(nn.Module):
             dtype=torch_float,
             device='cpu'
     ):
-        super(FNN, self).__init__()
+        super().__init__()
         assert len(hidden_layers) == len(activation_funcs)
 
         self.device = device
@@ -71,7 +71,7 @@ class FNN(nn.Module):
             fourier_feats = self.fourier_features(x)
             x = torch.cat((x, fourier_feats), dim=-1)
 
-        u = self.model(x.astype(self.dtype))
+        u = self.model(x)
         if self.dtype == torch_float:
             u = torch.view_as_complex(u)
         return u
