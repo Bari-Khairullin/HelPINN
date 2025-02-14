@@ -1,0 +1,45 @@
+import torch
+from helpinn.utils.dtypes import *
+
+class FourierFeatures:
+    """Class to add fourier features
+    with fixed weights (no biases)
+    """
+    def __init__(
+            self,
+            input_dim: int,
+            fourier_dim: int,
+            mean: float,
+            std: float
+    ):
+        """
+        Args:
+            input_dim (int): number of model inputs
+            fourier_dim (int):
+                fourier dimension.
+                the amount of coefficients generated
+                is (input_dim, fourier_dim).
+                fourier_feat = [sin(x@fea), cos(x@fea)],
+                so input is increased by 2*fourier_dim.
+            mean (float): mean for torch.normal sampling
+            std (float): std for torch.normal sampling
+        """
+        self.frequencies = torch.normal(
+                mean, std,
+                (input_dim, fourier_dim),
+                dtype=torch_float
+            )
+        self.fourier_dim = fourier_dim
+        pass
+
+    def __call__(self, x):
+        fourier_features = torch.cat([
+            torch.sin(x @ self.frequencies),
+            torch.cos(x @ self.frequencies)
+        ], dim=-1)
+        x = torch.cat((x, fourier_features), dim=-1)
+        return x
+    
+    def to(self, device):
+        self.frequencies.to(device)
+        pass
