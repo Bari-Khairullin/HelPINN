@@ -20,7 +20,8 @@ class Trainer:
     def __init__(
             self,
             model: nn.Module,
-            optimizer: torch.optim
+            optimizer: torch.optim,
+            scheduler: torch.optim.lr_scheduler=None
     ):
         """
         Args:
@@ -29,9 +30,13 @@ class Trainer:
                 Can be updated between .fit methods.
                 Is storred to preserve moments of optim
                 strategies such as Adam.
+            scheduler (torch.optim.lr_scheduler):
+                Scheduler for changing learning rate.
+                E.g. ReduceLROnPlateau
         """
         self.model = model
         self.optimizer = optimizer
+        self.scheduler = scheduler
         self.device = model.device
         self.loss_history = {
             'train': AutoDictList(),
@@ -41,6 +46,7 @@ class Trainer:
     
     def _train_step(self, train_ds):
         optimizer = self.optimizer
+        scheduler = self.scheduler
         model = self.model
         optimizer.zero_grad()
 
@@ -59,6 +65,8 @@ class Trainer:
 
         total_loss_weighted.backward()
         optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
 
         self.loss_history['train']['total_weighted'].append(total_loss_weighted.item())
         self.loss_history['train']['total'].append(total_loss)
