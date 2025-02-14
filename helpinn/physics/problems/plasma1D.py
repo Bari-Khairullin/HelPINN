@@ -13,8 +13,8 @@ class Plasma1D:
         L: float,
         x_phys: Tuple[float, float],
         x_plasma: Tuple[float, float],
-        x_smoothing: Tuple[float, float],
-        densify: float,
+        x_smoothing: Tuple[float, float]=None,
+        densify: float=1,
         strat: str='linear',
         amount_pts: int=None,
         k_zero_margin: float=1e-8
@@ -36,6 +36,8 @@ class Plasma1D:
         self.L = L
         self.x_phys = x_phys
         self.x_plasma = x_plasma
+        if x_smoothing is None:
+            x_smoothing = x_plasma
         self.x_smoothing = x_smoothing
         self.k_zero_margin = k_zero_margin
         self.densify = densify
@@ -47,6 +49,8 @@ class Plasma1D:
         assert x_smoothing[1] <= x_phys[1]
         assert L != 0
         assert densify >= 1.
+        assert isinstance(eps_plasma, (int, float, complex))
+        assert not isinstance(eps_plasma, type(np.nan))
 
         k_L = 2 * np.pi / L
         sim_size = x_phys[1] - x_phys[0]
