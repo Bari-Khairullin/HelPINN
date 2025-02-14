@@ -1,6 +1,7 @@
 import torch
 from torch import nn
-class Equation:
+from abc import ABC, abstractmethod
+class Equation(ABC):
     """All equations in the project are subclasses
     of this class.
     """
@@ -46,3 +47,8 @@ class Equation:
         if weighted:
             norm *= self.weight
         return norm
+    
+    @abstractmethod
+    def get_pointwise_residual(self):
+        pass
+
