@@ -66,7 +66,7 @@ class Trainer:
         total_loss_weighted.backward()
         optimizer.step()
         if scheduler is not None:
-            scheduler.step()
+            scheduler.step(total_loss)
 
         self.loss_history['train']['total_weighted'].append(total_loss_weighted.item())
         self.loss_history['train']['total'].append(total_loss)
