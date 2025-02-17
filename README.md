@@ -42,3 +42,8 @@ Physics-Informed Neural Networks for Solving the Helmholtz Equation with Complex
 setup.py \
 requirements.txt                          # Works poorly for now \
 README.md \
+
+## Installation
+1. git clone *repository*
+2. cd *repository_folder*
+3. pip install -e .
