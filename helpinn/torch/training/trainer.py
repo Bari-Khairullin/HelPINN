@@ -171,7 +171,7 @@ class Trainer:
                 print('Reached min train loss')
                 break
 
-            if epoch % val_step == 0:
+            if epoch % val_step == 0 and epoch!=0:
                 inference(val_ds)
                 val_loss = self.loss_history['val']['total'][-1]
             
