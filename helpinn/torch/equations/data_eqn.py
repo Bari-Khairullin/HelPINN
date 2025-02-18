@@ -10,7 +10,8 @@ class DataEqn(Equation):
             norm,
             weight,
             x: torch.tensor,
-            u_true: torch.tensor
+            u_true: torch.tensor,
+            abs: bool=False
     ):
         """Measures the pointwise deviation of
         predicted values and given u_true
@@ -32,6 +33,9 @@ class DataEqn(Equation):
             u_true (torch.tensor):
                 True values of u at each x.
                 Shape = (n_samples, 1)
+            abs (bool): 
+                whether to consider the deviation of
+                absolute value only (ignores phase difference)
         """
         super().__init__(name, norm, weight)
         assert x.dtype == torch_float
@@ -39,6 +43,7 @@ class DataEqn(Equation):
 
         self.x = x
         self.u_true = u_true
+        self.abs = abs
         pass
     
     def get_pointwise_residual(self, model: nn.Module):
@@ -55,5 +60,8 @@ class DataEqn(Equation):
         u_true = self.u_true
         u = model(x)
 
+        if self.abs:
+            u = u.abs()
+            u_true = u_true.abs()
         residual = u - u_true
         return residual
