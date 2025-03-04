@@ -10,12 +10,14 @@ class FNN(nn.Module):
             output_dim: int = 1,
             hidden_layers: list = [16],
             activation_funcs: list = [nn.Tanh()],
-            dtype = torch_float
+            dtype = torch_float,
+            return_inputs: bool=False
     ):
         super().__init__()
         assert len(hidden_layers) == len(activation_funcs)
 
         self.dtype = dtype
+        self.return_inputs = return_inputs
 
         layers = []
         n_layers = len(hidden_layers)
@@ -37,4 +39,7 @@ class FNN(nn.Module):
 
     def forward(self, x):
         u = self.model(x.type(self.dtype))
-        return u
+        if self.return_inputs:
+            return u, x
+        else:
+            return u
