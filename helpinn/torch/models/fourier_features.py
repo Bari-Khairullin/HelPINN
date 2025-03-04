@@ -27,6 +27,7 @@ class FourierFeatures(nn.Module):
             std (float): std for torch.normal sampling
         """
         super().__init__()
+        self.dtype = dtype
         self.frequencies = nn.Parameter(torch.normal(
                 mean, std,
                 (input_dim, fourier_dim),
@@ -37,6 +38,7 @@ class FourierFeatures(nn.Module):
         pass
 
     def __call__(self, x):
+        x = x.type(self.dtype)
         fourier_features = torch.cat([
             torch.sin(x @ self.frequencies),
             torch.cos(x @ self.frequencies)
