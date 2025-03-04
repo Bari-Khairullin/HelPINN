@@ -1,7 +1,8 @@
 import torch
+import torch.nn as nn
 from helpinn.utils.dtypes import *
 
-class FourierFeatures:
+class FourierFeatures(nn.Module):
     """Class to add fourier features
     with fixed weights (no biases)
     """
@@ -10,7 +11,8 @@ class FourierFeatures:
             input_dim: int,
             fourier_dim: int,
             mean: float,
-            std: float
+            std: float,
+            dtype=torch_float
     ):
         """
         Args:
@@ -24,12 +26,14 @@ class FourierFeatures:
             mean (float): mean for torch.normal sampling
             std (float): std for torch.normal sampling
         """
-        self.frequencies = torch.normal(
+        super().__init__()
+        self.frequencies = nn.Parameter(torch.normal(
                 mean, std,
                 (input_dim, fourier_dim),
-                dtype=torch_float
-            )
+                dtype=dtype
+            ), requires_grad=False)
         self.fourier_dim = fourier_dim
+        self.out_dim = input_dim + 2 * self.fourier_dim
         pass
 
     def __call__(self, x):
@@ -39,7 +43,3 @@ class FourierFeatures:
         ], dim=-1)
         x = torch.cat((x, fourier_features), dim=-1)
         return x
-    
-    def to(self, device):
-        self.frequencies.to(device)
-        pass
