@@ -37,7 +37,6 @@ class Trainer:
         self.model = model
         self.optimizer = optimizer
         self.scheduler = scheduler
-        self.device = model.device
         self.loss_history = {
             'train': AutoDictList(),
             'val': AutoDictList()
