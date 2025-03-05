@@ -8,8 +8,18 @@ plt.style.use(['science', 'no-latex'])
 
 
 class SemiAnalyticalSolver1D:
-    def __init__(self, problem: Plasma1D):
-        self.problem = problem
+    def __init__(self, x: np.array, k2: np.array, k_zero_margin: float=1e-8):
+        """_summary_
+
+        Args:
+            x (np.array): collocation points
+            k2 (np.array): wavenumber squarred at collocation points
+            k_zero_margin   (float):
+                minimal absolute value of k before rounding to zero
+        """
+        self.x = x
+        self.k2 = k2
+        self.k_zero_margin = k_zero_margin
         self.store_intervals()
         pass    
     
@@ -24,8 +34,8 @@ class SemiAnalyticalSolver1D:
         stores:
             intervals   (np.array): array of [x_start, x_finish, k2] lists discretizing the region
         '''
-        x = self.problem.x
-        k2 = self.problem.k2
+        x = self.x
+        k2 = self.k2
 
         k = np.sqrt(k2).astype(np_complex)
         intervals = []
@@ -53,7 +63,7 @@ class SemiAnalyticalSolver1D:
             ABs     (np.array): [[A0, B0], [A1, B1]...]
         '''
         intervals = self.intervals
-        k_zero_margin = self.problem.k_zero_margin
+        k_zero_margin = self.k_zero_margin
 
         ABs = np.array([[1, 0]], dtype=np_complex)
         for i in range(len(intervals) - 1):
@@ -104,10 +114,10 @@ class SemiAnalyticalSolver1D:
         stores:
             field   (np.array): complex-valued array of shape=x.shape
         '''
-        x = self.problem.x
+        x = self.x
         intervals = self.intervals
         ABs = self.ABs
-        k_zero_margin = self.problem.k_zero_margin
+        k_zero_margin = self.k_zero_margin
 
         field = np.zeros(len(x), dtype=np_complex)
 
