@@ -1,5 +1,4 @@
 import numpy as np
-from helpinn.physics.problems import Plasma1D
 from helpinn.utils.dtypes import *
 
 import matplotlib.pyplot as plt
@@ -102,13 +101,15 @@ class SemiAnalyticalSolver1D:
         pass
 
 
-    def store_field(self):
+    def store_field(self, x: np.array=None):
         '''
         Creates a profile of a semi-analytical solution.
         Requires ABs to be generated.
 
         input:
-            pass
+            x (np.array, optional):
+                if passed, the field is stored
+                at this collocation points
         output:
             pass
         stores:
