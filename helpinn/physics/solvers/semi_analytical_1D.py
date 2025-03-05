@@ -115,7 +115,8 @@ class SemiAnalyticalSolver1D:
         stores:
             field   (np.array): complex-valued array of shape=x.shape
         '''
-        x = self.x
+        if x is None:
+            x = self.x
         intervals = self.intervals
         ABs = self.ABs
         k_zero_margin = self.k_zero_margin
