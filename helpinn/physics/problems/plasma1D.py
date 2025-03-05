@@ -28,7 +28,6 @@ class Plasma1D:
             x_smoothing     (tuple):    [start, finish] of linear growth/decrease of permittivity
             densify         (float):    coefficient to increase amount of points
             strat           (str):      how to sample points
-            k_zero_margin   (float):    minimal absolute value of k before rounding to zero
         output:
             pass
         '''
@@ -44,7 +43,6 @@ class Plasma1D:
             x_smoothing = x_plasma
         self.x_smoothing = x_smoothing
 
-        self.k_zero_margin = k_zero_margin
         self.densify = densify
 
         assert x_phys[0] <= x_smoothing[0]
