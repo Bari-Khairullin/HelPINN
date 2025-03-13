@@ -10,9 +10,9 @@ class ViewComplex(nn.Module):
         super().__init__()
         pass
 
-    def __call__(self, x):
-        x = torch.view_as_complex(x).view(-1, 1)
-        return x
+    def __call__(self, u):
+        u = torch.view_as_complex(u).view(-1, 1)
+        return u
 
 
 class PlaneWaves1D(nn.Module):
@@ -32,8 +32,12 @@ class PlaneWaves1D(nn.Module):
 
     def __call__(self, u, x):
         k = self.kfunc(x)
-        A = u[:, 0].view(-1, 1)
-        B = u[:, 1].view(-1, 1)
+        if u.dtype == torch_complex:
+            A = u[:, [0]]
+            B = u[:, [1]]
+        elif u.dtype == torch_float:
+            A = u[:, [0]] + 1j * u[:, [1]]
+            B = u[:, [2]] + 1j * u[:, [3]]
         
         u = A * torch.exp(1j * k * x) + B * torch.exp(-1j * k * x)
         return u
