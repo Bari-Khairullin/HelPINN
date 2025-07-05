@@ -3,6 +3,7 @@ from scipy.special import airy
 from helpinn.utils.dtypes import *
 
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import scienceplots
 plt.style.use(['science', 'no-latex'])
 
@@ -303,76 +304,66 @@ class SemiAnalyticalSolver1D:
         x = np.array([interval[0] for interval in intervals])
         k = np.array([interval[2] for interval in intervals])
 
-        flag1, flag2, flag3, flag4 = True, True, True, True
-        for i in range(len(x)-1):
-            if regimes[i]==0:
-                if flag1:
-                    plt.plot(
-                        x[i:i+2], 
-                        (k**2).real[i:i+2], 
-                        drawstyle='steps', 
-                        color='black',
-                        label='Regime: Wave'
-                    )
-                    flag1 = False
-                else:
-                    plt.plot(
-                        x[i:i+2], 
-                        (k**2).real[i:i+2], 
-                        drawstyle='steps', 
-                        color='black',
-                    )
-            elif regimes[i]==1:
-                if flag2:
-                    plt.plot(
-                        x[i:i+2], 
-                        k[i:i+2], 
-                        drawstyle='steps', 
-                        color='red',
-                        label='Regime: Linear'
-                    )
-                    flag2 = False
-                else:
-                    plt.plot(
-                        x[i:i+2], 
-                        k[i:i+2], 
-                        drawstyle='steps', 
-                        color='red'
-                    )
-            elif regimes[i]==2:
-                if flag3:
-                    plt.plot(
-                        x[i:i+2], 
-                        k[i:i+2], 
-                        drawstyle='default', 
-                        color='green',
-                        label='Regime: Airy'
-                    )
-                    flag3 = False
-                else:
-                    plt.plot(
-                        x[i:i+2], 
-                        k[i:i+2], 
-                        drawstyle='default', 
-                        color='green'
-                    )
-            elif regimes[i]==3:
-                if flag4:
-                    plt.plot(
-                        x[i:i+2], 
-                        k[i:i+2], 
-                        drawstyle='default', 
-                        color='blue',
-                        label='Regime: WKB'
-                    )
-                    flag4 = False
-                else:
-                    plt.plot(
-                        x[i:i+2], 
-                        k[i:i+2], 
-                        drawstyle='default', 
-                        color='blue'
-                    )
+        labels = {
+            0: "wave",
+            1: "linear",
+            2: "airy",
+            3: "wkb"
+        }
+        cmap = plt.get_cmap("tab10", 4)
+
+        fig, (ax_r, ax_i) = plt.subplots(
+            1, 2,
+            figsize=(14, 6),
+            sharex=True
+        )
+
+        # scatter real part
+        sc_r = ax_r.scatter(
+            x, k.real,
+            c=regimes,
+            cmap=cmap,
+            s=40,                # larger points
+            marker="o",
+            linewidth=0.8,
+            alpha=0.9
+        )
+        ax_r.set_xlabel("x")
+        ax_r.set_ylabel("Re(k)")
+
+        # scatter imag part
+        sc_i = ax_i.scatter(
+            x, k.imag,
+            c=regimes,
+            cmap=cmap,
+            s=40,
+            marker="o",
+            linewidth=0.8,
+            alpha=0.9
+        )
+        ax_i.set_xlabel("x")
+        ax_i.set_ylabel("Im(k)")
+
+        # custom legend for regimes
+        handles = [
+            Line2D([0], [0],
+                marker="o",
+                color=cmap(i),
+                lw=0,
+                markersize=10,
+                label=f"{labels[i]}")
+            for i in range(4)
+        ]
+        legend = fig.legend(
+            handles=handles,
+            title="Regimes",
+            loc="upper center",
+            ncol=4,
+            frameon=True
+        )
+
+        plt.tight_layout(rect=[0, 0, 1, 0.95])
+
         plt.title(f"Number of intervals: {len(intervals)}")
         plt.legend()
         plt.show()
