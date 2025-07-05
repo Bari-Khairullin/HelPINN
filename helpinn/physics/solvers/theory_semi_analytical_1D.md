@@ -33,7 +33,7 @@ It could be solved directly but let us write it in a matrix form:
 $$
 \underbrace{\begin{pmatrix}
 1 & 1\\
-ik0 & -ik_0
+ik_0 & -ik_0
 \end{pmatrix}}_{R_0}
 \underbrace{\begin{pmatrix}
 A_0 \\
@@ -42,7 +42,7 @@ B_0
 =
 \underbrace{\begin{pmatrix}
 1 & 1\\
-ik1 & -ik_1
+ik_1 & -ik_1
 \end{pmatrix}}_{R_1}
 \underbrace{\begin{pmatrix}
 A_1 \\
