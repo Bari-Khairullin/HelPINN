@@ -1,1 +1,2 @@
 from .semi_analytical_1D import SemiAnalyticalSolver1D
+from .lie_generators import LieGeneratorsSolver1D
