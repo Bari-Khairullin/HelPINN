@@ -15,7 +15,7 @@ class SemiAnalyticalSolver1D:
             k2: np.array,
             k2_inc: float=None,
             k2_out: float=None,
-            plane_waves_only: bool=True
+            allow_regimes: list=['wave', 'linear', 'airy', 'wkb']
     ):
         """_summary_
 
@@ -24,12 +24,10 @@ class SemiAnalyticalSolver1D:
             k2 (np.array): wavenumber squarred at collocation points
             k2_inc (float, optional): k2 of incoming plane wave
             k2_out (float, optional): k2 of outcoming plane wave
-            plane_waves_only(bool, optional):
-                if false, the domain is cut no only to
-                constant-k pieces, but also linearly
-                dependent. Uses Airy equation solutions
-                near zero of k^2 and WKB solution
-                in other regions.
+            allow_regimes(list, optional):
+                which regimes to automatically use during the solution;
+                for different options, uses corresponding basis functions;
+                options other than listed in default are dropped.
         """
         self.x = x
         self.k2 = k2
@@ -47,38 +45,43 @@ class SemiAnalyticalSolver1D:
         self.k_inc = np.sqrt(k2_inc)
         self.k_out = np.sqrt(k2_out)
 
+        regimes_dict = {
+            'wave': 0,
+            'linear': 1,
+            'airy': 2,
+            'wkb': 3
+        }
+        allow_regimes = sorted(regimes_dict[r] for r in allow_regimes if r in regimes_dict)
         regimes = [] #0-wave, 1-linear, 2-airy, 3-wkb
         intervals = [(x[i], x[i+1], k[i]) for i in range(len(x) - 1)] #for convinient plotting
-        a_ = []
-        b_ = []
+        a_ = [] # (k^2)'
+        b_ = [] # k^2-ax
 
-        if plane_waves_only:
-            regimes = [0 for _ in range(len(x)-1)]
-            a_ = [0 for _ in range(len(x)-1)]
-            b_ = [0 for _ in range(len(x)-1)]
-        else:
-            for i in range(len(x) - 1):
-                dx = x[i + 1] - x[i]
-                dk2 = k2[i + 1] - k2[i]
+        for i in range(len(x) - 1):
+            dx = x[i + 1] - x[i]
+            dk2 = k2[i + 1] - k2[i]
 
-                a = dk2 / dx
+            a = dk2 / dx
 
-                a_.append(a)
-                b_.append(0)
-                if np.abs(a) < 1e-1:
-                    if np.abs(k2[i]) < 1e-8:
-                        regimes.append(1)
-                    else:
-                        regimes.append(0)
+            a_.append(a)
+            b_.append(0)
+            if np.abs(a) < 1e-1:
+                if np.abs(k2[i]) < 1e-8:
+                    regimes.append(1)
                 else:
-                    b = k2[i] - a * x[i]
-                    b_[-1] = b
-                    arg = np.abs((a * x[i] + b) * np.pow(a+0j, -2/3))
-                    if arg < 5:
-                        regimes.append(2)
-                    else:
-                        regimes.append(3)
+                    regimes.append(0)
+            else:
+                b = k2[i] - a * x[i]
+                b_[-1] = b
+                arg = np.abs((a * x[i] + b) * np.pow(a+0j, -2/3))
+                if arg < 5:
+                    regimes.append(2)
+                else:
+                    regimes.append(3)
+
+        
         self.regimes = np.array(regimes)
+        self.regimes = np.where(np.isin(self.regimes, allow_regimes), self.regimes, 0) # replace disallowed regimes with plain waves
         self.intervals = intervals
         self.a_ = a_
         self.b_ = b_
