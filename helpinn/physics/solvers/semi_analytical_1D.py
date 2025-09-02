@@ -4,7 +4,7 @@ from helpinn.utils.dtypes import *
 
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-import scienceplots
+import scienceplots # type: ignore
 plt.style.use(['science', 'no-latex'])
 
 
@@ -29,22 +29,17 @@ class SemiAnalyticalSolver1D:
                 for different options, uses corresponding basis functions;
                 options other than listed in default are dropped.
         """
-        self.x = x
-        self.k2 = k2
+        # preprocess 
         k = np.sqrt(k2)
-        self.k = k
-
         if k2_inc is None:
             k2_inc = k2[0]
         if k2_out is None:
             k2_out = k2[-1]
-
-        self.k2_inc = k2_inc
-        self.k2_out = k2_out
-
-        self.k_inc = np.sqrt(k2_inc)
-        self.k_out = np.sqrt(k2_out)
-
+        k_inc = np.sqrt(k2_inc)
+        k_out = np.sqrt(k2_out)
+        intervals = [(x[i], x[i+1], k[i]) for i in range(len(x) - 1)] #for convinient plotting
+        
+        # regimes to be applied, analysis based on dk/dx
         regimes_dict = {
             'wave': 0,
             'linear': 1,
@@ -53,7 +48,6 @@ class SemiAnalyticalSolver1D:
         }
         allow_regimes = sorted(regimes_dict[r] for r in allow_regimes if r in regimes_dict)
         regimes = [] #0-wave, 1-linear, 2-airy, 3-wkb
-        intervals = [(x[i], x[i+1], k[i]) for i in range(len(x) - 1)] #for convinient plotting
         a_ = [] # (k^2)'
         b_ = [] # k^2-ax
 
@@ -78,10 +72,20 @@ class SemiAnalyticalSolver1D:
                     regimes.append(2)
                 else:
                     regimes.append(3)
+        regimes = np.array(regimes)
+        regimes = np.where(np.isin(regimes, allow_regimes), regimes, 0) # replace disallowed regimes with plain waves
 
-        
-        self.regimes = np.array(regimes)
-        self.regimes = np.where(np.isin(self.regimes, allow_regimes), self.regimes, 0) # replace disallowed regimes with plain waves
+        # storing variables
+        self.x = x
+        self.k2 = k2
+        self.k = k
+        self.k2_inc = k2_inc
+        self.k2_out = k2_out
+        self.eps = k2 / k2_inc
+        self.k_inc = k_inc
+        self.k_out = k_out
+
+        self.regimes = regimes
         self.intervals = intervals
         self.a_ = a_
         self.b_ = b_
