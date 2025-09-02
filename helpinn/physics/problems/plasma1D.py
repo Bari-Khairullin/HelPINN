@@ -68,6 +68,7 @@ class Plasma1D:
         self.amount_pts = amount_pts
         self.dz = dz
         self.z, self.eps = self.sample_problem_vecs(strat)
+        self.k2 = self.eps * k_L**2
         pass
     
     def sample_z(self, z0, z1, amount_pts, strat):
