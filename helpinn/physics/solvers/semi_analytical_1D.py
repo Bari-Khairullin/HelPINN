@@ -15,6 +15,7 @@ class SemiAnalyticalSolver1D:
             k2: np.array,
             k2_inc: float=None,
             k2_out: float=None,
+            wave_type: str='s',
             allow_regimes: list=['wave', 'linear', 'airy', 'wkb']
     ):
         """_summary_
@@ -24,6 +25,7 @@ class SemiAnalyticalSolver1D:
             k2 (np.array): wavenumber squarred at collocation points
             k2_inc (float, optional): k2 of incoming plane wave
             k2_out (float, optional): k2 of outcoming plane wave
+            wave_type (str, optional): s or p type wave
             allow_regimes(list, optional):
                 which regimes to automatically use during the solution;
                 for different options, uses corresponding basis functions;
@@ -37,6 +39,7 @@ class SemiAnalyticalSolver1D:
             k2_out = k2[-1]
         k_inc = np.sqrt(k2_inc)
         k_out = np.sqrt(k2_out)
+        eps = k2 / k2_inc
         intervals = [(x[i], x[i+1], k[i]) for i in range(len(x) - 1)] #for convinient plotting
         
         # regimes to be applied, analysis based on dk/dx
@@ -81,7 +84,7 @@ class SemiAnalyticalSolver1D:
         self.k = k
         self.k2_inc = k2_inc
         self.k2_out = k2_out
-        self.eps = k2 / k2_inc
+        self.eps = eps
         self.k_inc = k_inc
         self.k_out = k_out
 
@@ -184,31 +187,24 @@ class SemiAnalyticalSolver1D:
             b = k20 - a * x0
             return x0, x1, k0, k1, a, b
         
-        mask = regimes == 0
-        if mask.any():
+        for regime in np.unique(regimes):
+            mask = regimes == regime
             x0, x1, k0, k1, a, b = slice_mask(mask)
-            Rii[mask] = self._R_wave(x0, x0, k0, False)
-            Rij_inv[mask] = self._R_wave(x0, x1, k0, True)
 
-        mask = regimes == 1
-        if mask.any():
-            x0, x1, k0, k1, a, b = slice_mask(mask)
-            Rii[mask] = self._R_linear(x0, x0, False)
-            Rij_inv[mask] = self._R_linear(x0, x1, True)
-
-        mask = regimes == 2
-        if mask.any():
-            x0, x1, k0, k1, a, b = slice_mask(mask)
-            argairy0 = -(a * x0 + b) * np.pow(a+0j, -2/3)
-            argairy1 = -(a * x1 + b) * np.pow(a+0j, -2/3)
-            Rii[mask] = self._R_airy(a, argairy0, False)
-            Rij_inv[mask] = self._R_airy(a, argairy1, True)
-
-        mask = regimes == 3
-        if mask.any():
-            x0, x1, k0, k1, a, b = slice_mask(mask)
-            Rii[mask] = self._R_wkb(k0, k0, a, False)
-            Rij_inv[mask] = self._R_wkb(k0, k1, a, True)
+            if regime==0:
+                Rii[mask] = self._R_wave(x0, x0, k0, False)
+                Rij_inv[mask] = self._R_wave(x0, x1, k0, True)
+            elif regime==1:
+                Rii[mask] = self._R_linear(x0, x0, False)
+                Rij_inv[mask] = self._R_linear(x0, x1, True)
+            elif regime==2:
+                argairy0 = -(a * x0 + b) * np.pow(a+0j, -2/3)
+                argairy1 = -(a * x1 + b) * np.pow(a+0j, -2/3)
+                Rii[mask] = self._R_airy(a, argairy0, False)
+                Rij_inv[mask] = self._R_airy(a, argairy1, True)
+            elif regime==3:
+                Rii[mask] = self._R_wkb(k0, k0, a, False)
+                Rij_inv[mask] = self._R_wkb(k0, k1, a, True)
 
         ABs = np.array([[1, 0]], dtype=np_complex)
         Rlast = self._R_wave(
