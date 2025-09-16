@@ -19,7 +19,7 @@ def hold_dtype(operator):
             uI = u.imag
             OpR = operator(uR, *args, **kwargs)
             OpI = operator(uI, *args, **kwargs)
-            return OpR + 1j * OpI
+            return (OpR + 1j * OpI).type(torch_complex)
         else:
             raise ValueError('Unknown dtype of u')
     return wrapper
@@ -84,12 +84,11 @@ def derivative(
     Returns:
         _type_: _description_
     """
-    assert x.dtype == torch_float
     assert direction < x.shape[1]
     device = x.device
 
     D = torch.autograd.grad(
         u, x, torch.ones_like(u, device=device),
-        create_graph=True
+        create_graph=True, retain_graph=True
     )[0]
     return D[:, direction].view(-1, 1)

@@ -38,7 +38,6 @@ class DataEqn(Equation):
                 absolute value only (ignores phase difference)
         """
         super().__init__(name, norm, weight)
-        assert x.dtype == torch_float
         assert x.size(0) == u_true.size(0)
 
         self.x = x

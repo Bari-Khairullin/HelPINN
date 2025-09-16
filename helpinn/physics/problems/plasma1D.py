@@ -14,6 +14,8 @@ class Plasma1D:
         z_phys: Tuple[float, float],
         z_plasma: Tuple[float, float]=None,
         z_smoothing: Tuple[float, float]=None,
+        wave_type: str='s',
+        theta: float=0,
         densify: float=1,
         strat: str='linear',
         amount_pts: int=None
@@ -25,8 +27,10 @@ class Plasma1D:
             z_phys          (tuple):    range of simulation
             z_plasma        (tuple):    range of constant permittivity
             z_smoothing     (tuple):    [start, finish] of linear growth/decrease of permittivity
-            densify         (float):    coefficient to increase amount of points
-            strat           (str):      how to sample points
+            wave_type       (str, optional):      's' or 'p' wave polarization
+            theta           (float, optional):    angle of incidence
+            densify         (float, optional):    coefficient to increase amount of points
+            strat           (str, optional):      how to sample points
         output:
             pass
         '''
@@ -69,6 +73,10 @@ class Plasma1D:
         self.dz = dz
         self.z, self.eps = self.sample_problem_vecs(strat)
         self.k2 = self.eps * k_L**2
+        self.wave_type = wave_type
+        self.theta = theta
+
+        self.x, self.k2_angle = self.adjust_polarization_angle()
         pass
     
     def sample_z(self, z0, z1, amount_pts, strat):
@@ -145,6 +153,27 @@ class Plasma1D:
         k = eps * k_L
         return (z.astype(np_float), k.astype(np_complex))
     
+    def adjust_polarization_angle(self):
+        wave_type = self.wave_type
+        theta = self.theta
+        k2 = self.k2
+        eps = self.eps
+        k_L = self.k_L
+        z = self.z
+
+        kappa2 = k_L**2 * eps[0] * np.sin(theta)**2
+        k2_angle = k2 - kappa2
+
+        if wave_type == 's':
+            x = z
+        elif wave_type == 'p':
+            x = [z[0].item()]
+            for i in range(len(z) - 1):
+                x.append(x[i] + eps[i] * (z[i+1] - z[i]))
+            x = np.array(x)
+        
+        return x, k2_angle
+
     def plot_field(self, z, field, reimag=False, abs=True):
         if isinstance(field, torch.Tensor):
             field = field.detach().cpu()

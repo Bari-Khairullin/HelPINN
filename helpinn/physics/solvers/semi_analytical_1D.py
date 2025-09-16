@@ -11,36 +11,23 @@ class SemiAnalyticalSolver1D:
     def __init__(
             self, 
             z: np.array,
-            k_L: float,
+            k2: np.array,
             eps: np.array,
-            wave_type: str='s',
-            allow_regimes: list=['wave', 'linear', 'airy', 'wkb']
+            allow_regimes: list=['wave', 'linear', 'airy', 'wkb'],
+            x: np.array=None
     ):
         """_summary_
 
         Args:
-            z (np.array): collocation points
+            z (np.array): physical collocation points
             k_L (float): incoming wavenumber
             eps (np.array): permittivity at collocation points
-            wave_type (str, optional): s or p type wave
             allow_regimes(list, optional):
                 which regimes to automatically use during the solution;
                 for different options, uses corresponding basis functions;
                 options other than listed in default are dropped.
+            x (np.array, optional): if p wave is applied, represents new coordinate system
         """
-        # preprocess
-        if wave_type == 's':
-            k2 = eps * k_L**2
-            x = z
-        elif wave_type == 'p':
-            k2 = k_L**2 / eps
-            x = [z[0].item()]
-            for i in range(len(z) - 1):
-                x.append(x[i] + eps[i] * (z[i+1] - z[i]))
-            x = np.array(x)
-
-        k = np.sqrt(k2)
-        intervals = [(z[i], z[i+1], k[i]) for i in range(len(x) - 1)] #for convinient plotting
 
         # regimes to be applied, analysis based on dk/dx
         regimes_dict = {
@@ -50,8 +37,15 @@ class SemiAnalyticalSolver1D:
             'wkb': 3
         }
         allow_regimes = sorted(regimes_dict[r] for r in allow_regimes if r in regimes_dict)
-        if (wave_type == 'p') and (2 in allow_regimes):
-            allow_regimes.remove(2)
+
+        k = np.sqrt(k2)
+        intervals = [(z[i], z[i+1], k[i]) for i in range(len(z) - 1)] #for convinient plotting
+        if x is None:
+            x = z
+        else:
+            if 2 in allow_regimes:
+                allow_regimes.remove(2)
+            
 
         regimes = [] #0-wave, 1-linear, 2-airy, 3-wkb
         a_ = [] # (k^2)'
@@ -89,7 +83,6 @@ class SemiAnalyticalSolver1D:
         self.k = k
         self.eps = eps
 
-        self.wave_type = wave_type
         self.regimes = regimes
         self.intervals = intervals
         self.a_ = a_

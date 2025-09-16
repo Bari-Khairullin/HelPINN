@@ -35,7 +35,6 @@ class HelmholtzEqn(Equation):
                 Shape = (n_samples, 1)
         """
         super().__init__(name, norm, weight)
-        assert x.dtype == torch_float
         assert x.requires_grad
         assert x.shape == k2.shape
         assert (k2.dtype == torch_complex) or (k2.dtype == torch_float)
