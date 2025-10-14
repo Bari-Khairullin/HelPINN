@@ -18,7 +18,8 @@ class Plasma1D:
         theta: float=0,
         densify: float=1,
         strat: str='linear',
-        amount_pts: int=None
+        amount_pts: int=None,
+        eps_out: float=1
     ) -> None:
         '''
         input:
@@ -35,6 +36,7 @@ class Plasma1D:
             pass
         '''
         self.eps_plasma = eps_plasma
+        self.eps_out = eps_out
         self.L = L
         self.z_phys = z_phys
 
@@ -104,6 +106,7 @@ class Plasma1D:
         z = self.sample_z(z0, z1, amount_pts, strat)
         
         eps = np.zeros(len(z), dtype=np_complex)
+        eps_out = self.eps_out
 
         mask = z <= z_smoothing[0]
         eps[mask] += 1
@@ -120,13 +123,13 @@ class Plasma1D:
 
         mask = (z >= z_plasma[1]) * (z < z_smoothing[1])
         eps[mask] += eps_plasma + (
-            (1 - eps_plasma)
+            (eps_out - eps_plasma)
             * (z[mask] - z_plasma[1])
             / (z_smoothing[1] - z_plasma[1])
         )
 
         mask = z >= z_smoothing[1]
-        eps[mask] += 1
+        eps[mask] += eps_out
 
         return (z.astype(np_float), eps.astype(np_complex))
     
@@ -139,19 +142,13 @@ class Plasma1D:
             z1 = self.z_phys[1]
         else:
             raise ValueError("Put side = 'left' or 'right'")
-        k_L = self.k_L
-        dz = self.dz
-        if z0 == z1:
-            z = np.array([z0], dtype=np_float)
-            eps = np.ones_like(z, dtype=np_complex)
-            k = eps * k_L
-            return (z.astype(np_float), k.astype(np_complex))
         
-        amount_pts = int((z1 - z0) / dz)
-        z = self.sample_z(z0, z1, amount_pts, strat)
-        eps = np.ones_like(z, dtype=np_complex)
-        k = eps * k_L
-        return (z.astype(np_float), k.astype(np_complex))
+        mask = (self.z > z0) * (self.z <= z1)
+
+        x = self.x[mask]
+        k = np.sqrt(self.k2_angle)[mask]
+
+        return (x, k)
     
     def adjust_polarization_angle(self):
         wave_type = self.wave_type
@@ -161,8 +158,8 @@ class Plasma1D:
         k_L = self.k_L
         z = self.z
 
-        kappa2 = k_L**2 * eps[0] * np.sin(theta)**2
-        k2_angle = k2 - kappa2
+        kappa2 = k_L**2 * np.sin(theta)**2
+        k2_angle = (k2 - kappa2).astype(np_complex)
 
         if wave_type == 's':
             x = z
