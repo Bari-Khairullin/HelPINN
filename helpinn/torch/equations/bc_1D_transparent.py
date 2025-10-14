@@ -38,7 +38,6 @@ class TBC_1D_Left(Equation):
                 Incoming wave amplitude
         """
         super().__init__(name, norm, weight)
-        assert x.dtype == torch_float
 
         self.x = x
         self.k_inc = k_inc
@@ -100,7 +99,6 @@ class TBC_1D_Right(Equation):
                 Outgoing wavenumber
         """
         super().__init__(name, norm, weight)
-        assert x.dtype == torch_float
 
         self.x = x
         self.k_out = k_out

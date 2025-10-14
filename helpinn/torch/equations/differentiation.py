@@ -50,7 +50,7 @@ def laplacian(
         u, x,
         grad_outputs=torch.ones_like(u, device=x.device),
         create_graph=True
-    )[0]
+    )[0].type(u.dtype)
     for i in range(dim):
         # Extract the i-th component of the gradient
         grad_i = grad[:, i]
@@ -61,7 +61,7 @@ def laplacian(
             x,
             grad_outputs=torch.ones_like(grad_i, device=x.device),
             create_graph=True
-        )[0][:, i]
+        )[0][:, i].type(u.dtype)
         
         # Add the second derivative to the laplacian
         L[:, 0] += second_derivative
