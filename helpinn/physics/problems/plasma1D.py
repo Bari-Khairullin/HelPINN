@@ -1,6 +1,8 @@
 import numpy as np
 from typing import Tuple
 from helpinn.utils.dtypes import *
+import torch
+import math
 
 import matplotlib.pyplot as plt
 import scienceplots
@@ -58,7 +60,7 @@ class Plasma1D:
         sim_size = x_phys[1] - x_phys[0]
         max_eps = max(1, np.sqrt(np.abs(eps_plasma)))
         if amount_pts is None:
-            amount_pts = int(
+            amount_pts = math.ceil(
                 np.abs(k_L) * max_eps * sim_size * densify
             )
         dx = sim_size / amount_pts
