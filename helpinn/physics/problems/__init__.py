@@ -1,1 +1,6 @@
-from .plasma1D import Plasma1D
+from .base_plasma import BasePlasma1DProfile
+from .gaussian_absorbing_plasma import GaussianAbsorbingPlasmaProfile
+from .periodic_complex_plasma import PeriodicComplexPlasmaProfile
+from .piecewise_linear_plasma import PiecewiseLinearPlasmaProfile
+from .problem1d import Problem1D
+from .reflectionless_plasma import ReflectionlessPlasmaProfile
