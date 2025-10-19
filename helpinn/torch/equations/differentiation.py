@@ -19,7 +19,7 @@ def hold_dtype(operator):
             uI = u.imag
             OpR = operator(uR, *args, **kwargs)
             OpI = operator(uI, *args, **kwargs)
-            return OpR + 1j * OpI
+            return (OpR + 1j * OpI).type(torch_complex)
         else:
             raise ValueError('Unknown dtype of u')
     return wrapper
@@ -50,7 +50,7 @@ def laplacian(
         u, x,
         grad_outputs=torch.ones_like(u, device=x.device),
         create_graph=True
-    )[0]
+    )[0].type(u.dtype)
     for i in range(dim):
         # Extract the i-th component of the gradient
         grad_i = grad[:, i]
@@ -61,7 +61,7 @@ def laplacian(
             x,
             grad_outputs=torch.ones_like(grad_i, device=x.device),
             create_graph=True
-        )[0][:, i]
+        )[0][:, i].type(u.dtype)
         
         # Add the second derivative to the laplacian
         L[:, 0] += second_derivative
@@ -84,12 +84,11 @@ def derivative(
     Returns:
         _type_: _description_
     """
-    assert x.dtype == torch_float
     assert direction < x.shape[1]
     device = x.device
 
     D = torch.autograd.grad(
         u, x, torch.ones_like(u, device=device),
-        create_graph=True
+        create_graph=True, retain_graph=True
     )[0]
     return D[:, direction].view(-1, 1)

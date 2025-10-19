@@ -5,7 +5,7 @@ import torch
 import math
 
 import matplotlib.pyplot as plt
-import scienceplots
+import scienceplots # type: ignore
 plt.style.use(['science', 'no-latex'])
 
 class Plasma1D:
@@ -13,176 +13,200 @@ class Plasma1D:
         self,
         eps_plasma: float,
         L: float,
-        x_phys: Tuple[float, float],
-        x_plasma: Tuple[float, float]=None,
-        x_smoothing: Tuple[float, float]=None,
+        z_phys: Tuple[float, float],
+        z_plasma: Tuple[float, float]=None,
+        z_smoothing: Tuple[float, float]=None,
+        wave_type: str='s',
+        theta: float=0,
         densify: float=1,
         strat: str='linear',
         amount_pts: int=None,
-        k_zero_margin: float=1e-8
+        eps_out: float=1
     ) -> None:
         '''
         input:
             eps_plasma      (complex):    permittivity value
             L               (float):    incoming wavelength
-            x_phys          (tuple):    range of simulation
-            x_plasma        (tuple):    range of constant permittivity
-            x_smoothing     (tuple):    [start, finish] of linear growth/decrease of permittivity
-            densify         (float):    coefficient to increase amount of points
-            strat           (str):      how to sample points
+            z_phys          (tuple):    range of simulation
+            z_plasma        (tuple):    range of constant permittivity
+            z_smoothing     (tuple):    [start, finish] of linear growth/decrease of permittivity
+            wave_type       (str, optional):      's' or 'p' wave polarization
+            theta           (float, optional):    angle of incidence
+            densify         (float, optional):    coefficient to increase amount of points
+            strat           (str, optional):      how to sample points
         output:
             pass
         '''
         self.eps_plasma = eps_plasma
+        self.eps_out = eps_out
         self.L = L
-        self.x_phys = x_phys
+        self.z_phys = z_phys
 
-        if x_plasma is None:
-            x_plasma = x_phys
-        self.x_plasma = x_plasma
+        if z_plasma is None:
+            z_plasma = z_phys
+        self.z_plasma = z_plasma
 
-        if x_smoothing is None:
-            x_smoothing = x_plasma
-        self.x_smoothing = x_smoothing
+        if z_smoothing is None:
+            z_smoothing = z_plasma
+        self.z_smoothing = z_smoothing
 
         self.densify = densify
 
-        assert x_phys[0] <= x_smoothing[0]
-        assert x_smoothing[0] <= x_plasma[0]
-        assert x_plasma[0] < x_plasma[1]
-        assert x_plasma[1] <= x_smoothing[1]
-        assert x_smoothing[1] <= x_phys[1]
+        assert z_phys[0] <= z_smoothing[0]
+        assert z_smoothing[0] <= z_plasma[0]
+        assert z_plasma[0] < z_plasma[1]
+        assert z_plasma[1] <= z_smoothing[1]
+        assert z_smoothing[1] <= z_phys[1]
         assert L != 0
         assert densify >= 1.
         assert isinstance(eps_plasma, (int, float, complex))
 
         k_L = 2 * np.pi / L
-        sim_size = x_phys[1] - x_phys[0]
+        sim_size = z_phys[1] - z_phys[0]
         max_eps = max(1, np.sqrt(np.abs(eps_plasma)))
         if amount_pts is None:
             amount_pts = math.ceil(
                 np.abs(k_L) * max_eps * sim_size * densify
             )
-        dx = sim_size / amount_pts
+        dz = sim_size / amount_pts
 
         self.k_L = k_L
         self.sim_size = sim_size
         self.max_eps = max_eps
         self.amount_pts = amount_pts
-        self.dx = dx
-        self.x, self.k2 = self.sample_problem_vecs(strat)
+        self.dz = dz
+        self.z, self.eps = self.sample_problem_vecs(strat)
+        self.k2 = self.eps * k_L**2
+        self.wave_type = wave_type
+        self.theta = theta
+
+        self.x, self.k2_angle = self.adjust_polarization_angle()
         pass
     
-    def sample_x(self, x0, x1, amount_pts, strat):
+    def sample_z(self, z0, z1, amount_pts, strat):
         if strat=='linear':
-            x = np.linspace(
-                x0, x1, amount_pts, dtype=np_float
+            z = np.linspace(
+                z0, z1, amount_pts, dtype=np_float
             )
         elif strat=='uniform':
-            x = np.random.uniform(
-                x0, x1, amount_pts
+            z = np.random.uniform(
+                z0, z1, amount_pts
             ).astype(np_float)
-            x = np.sort(x)
+            z = np.sort(z)
         else:
             raise ValueError('No such strategy. Implemented: linear, uniform')
-        return x
+        return z
 
     def sample_problem_vecs(self, strat):
         
-        x0, x1 = self.x_phys
+        z0, z1 = self.z_phys
         amount_pts = self.amount_pts
-        x_smoothing = self.x_smoothing
-        x_plasma = self.x_plasma
+        z_smoothing = self.z_smoothing
+        z_plasma = self.z_plasma
         eps_plasma = self.eps_plasma
-        k_L = self.k_L
         
-        x = self.sample_x(x0, x1, amount_pts, strat)
+        z = self.sample_z(z0, z1, amount_pts, strat)
         
-        eps = np.zeros(len(x), dtype=np_complex)
+        eps = np.zeros(len(z), dtype=np_complex)
+        eps_out = self.eps_out
 
-        mask = x <= x_smoothing[0]
+        mask = z <= z_smoothing[0]
         eps[mask] += 1
 
-        mask = (x > x_smoothing[0]) * (x <= x_plasma[0])
+        mask = (z > z_smoothing[0]) * (z <= z_plasma[0])
         eps[mask] += 1 + (
             (eps_plasma - 1)
-            * (x[mask] - x_smoothing[0])
-            / (x_plasma[0] - x_smoothing[0])
+            * (z[mask] - z_smoothing[0])
+            / (z_plasma[0] - z_smoothing[0])
         )
 
-        mask = (x > x_plasma[0]) * (x < x_plasma[1])
+        mask = (z > z_plasma[0]) * (z < z_plasma[1])
         eps[mask] += eps_plasma
 
-        mask = (x >= x_plasma[1]) * (x < x_smoothing[1])
+        mask = (z >= z_plasma[1]) * (z < z_smoothing[1])
         eps[mask] += eps_plasma + (
-            (1 - eps_plasma)
-            * (x[mask] - x_plasma[1])
-            / (x_smoothing[1] - x_plasma[1])
+            (eps_out - eps_plasma)
+            * (z[mask] - z_plasma[1])
+            / (z_smoothing[1] - z_plasma[1])
         )
 
-        mask = x >= x_smoothing[1]
-        eps[mask] += 1
+        mask = z >= z_smoothing[1]
+        eps[mask] += eps_out
 
-        k2 = eps * k_L**2
-        return (x.astype(np_float), k2.astype(np_complex))
+        return (z.astype(np_float), eps.astype(np_complex))
     
     def sample_BC(self, strat, side):
         if side == 'left':
-            x0 = self.x_phys[0]
-            x1 = self.x_smoothing[0]
+            z0 = self.z_phys[0]
+            z1 = self.z_smoothing[0]
         elif side == 'right':
-            x0 = self.x_smoothing[1]
-            x1 = self.x_phys[1]
+            z0 = self.z_smoothing[1]
+            z1 = self.z_phys[1]
         else:
             raise ValueError("Put side = 'left' or 'right'")
-        k_L = self.k_L
-        dx = self.dx
-        if x0 == x1:
-            x = np.array([x0], dtype=np_float)
-            eps = np.ones_like(x, dtype=np_complex)
-            k = eps * k_L
-            return (x.astype(np_float), k.astype(np_complex))
         
-        amount_pts = int((x1 - x0) / dx)
-        x = self.sample_x(x0, x1, amount_pts, strat)
-        eps = np.ones_like(x, dtype=np_complex)
-        k = eps * k_L
-        return (x.astype(np_float), k.astype(np_complex))
+        mask = (self.z > z0) * (self.z <= z1)
+
+        x = self.x[mask]
+        k = np.sqrt(self.k2_angle)[mask]
+
+        return (x, k)
     
-    def plot_field(self, x, field, reimag=False, abs=True):
+    def adjust_polarization_angle(self):
+        wave_type = self.wave_type
+        theta = self.theta
+        k2 = self.k2
+        eps = self.eps
+        k_L = self.k_L
+        z = self.z
+
+        kappa2 = k_L**2 * np.sin(theta)**2
+        k2_angle = (k2 - kappa2).astype(np_complex)
+
+        if wave_type == 's':
+            x = z
+        elif wave_type == 'p':
+            x = [z[0].item()]
+            for i in range(len(z) - 1):
+                x.append(x[i] + eps[i] * (z[i+1] - z[i]))
+            x = np.array(x)
+        
+        return x, k2_angle
+
+    def plot_field(self, z, field, reimag=False, abs=True):
         if isinstance(field, torch.Tensor):
             field = field.detach().cpu()
-            x = x.detach().cpu()
+            z = z.detach().cpu()
             pass
         eps_plasma = self.eps_plasma
-        x_smoothing = self.x_smoothing
-        x_plasma = self.x_plasma
+        z_smoothing = self.z_smoothing
+        z_plasma = self.z_plasma
         L = self.L
         if abs:
             plt.figure(figsize=(10, 3))
             plt.plot(
-                x,
+                z,
                 np.abs(field),
-                label=r"$|u(x)|, \lambda_{plasma}=$" + f"{L}" + r"$\mu$",
+                label=r"$|u(z)|, \lambda_{plasma}=$" + f"{L}" + r"$\mu$",
                 lw=0.3,
                 c="green",
             )
-            plt.axvline(x_smoothing[0], c="orange", ls="--", label="smoothing")
-            plt.axvline(x_smoothing[1], c="orange", ls="--")
-            plt.axvline(x_plasma[0], c="red", ls="--", label=f"eps={eps_plasma}")
-            plt.axvline(x_plasma[1], c="red", ls="--")
+            plt.axvline(z_smoothing[0], c="orange", ls="--", label="smoothing")
+            plt.axvline(z_smoothing[1], c="orange", ls="--")
+            plt.axvline(z_plasma[0], c="red", ls="--", label=f"eps={eps_plasma}")
+            plt.axvline(z_plasma[1], c="red", ls="--")
 
-            plt.xlabel(r"$x, \mu$")
+            plt.xlabel(r"$z, \mu$")
             plt.legend()
             plt.show()
 
         if reimag:
             plt.figure(figsize=(10, 3))
-            plt.plot(x, field.real, lw=0.7, label="$Re(u)$")
-            plt.plot(x, field.imag, lw=0.7, ls="--", label="$Im(u)$")
+            plt.plot(z, field.real, lw=0.7, label="$Re(u)$")
+            plt.plot(z, field.imag, lw=0.7, ls="--", label="$Im(u)$")
 
             plt.title("Real and imaginary parts of field")
-            plt.xlabel(r"$x, \mu$")
+            plt.xlabel(r"$z, \mu$")
             plt.legend()
             plt.show()
         pass

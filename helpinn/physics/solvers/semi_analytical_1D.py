@@ -4,47 +4,32 @@ from helpinn.utils.dtypes import *
 
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-import scienceplots
+import scienceplots # type: ignore
 plt.style.use(['science', 'no-latex'])
-
 
 class SemiAnalyticalSolver1D:
     def __init__(
             self, 
-            x: np.array, 
+            z: np.array,
             k2: np.array,
-            k2_inc: float=None,
-            k2_out: float=None,
-            allow_regimes: list=['wave', 'linear', 'airy', 'wkb']
+            eps: np.array,
+            allow_regimes: list=['wave', 'linear', 'airy', 'wkb'],
+            x: np.array=None
     ):
         """_summary_
 
         Args:
-            x (np.array): collocation points
-            k2 (np.array): wavenumber squarred at collocation points
-            k2_inc (float, optional): k2 of incoming plane wave
-            k2_out (float, optional): k2 of outcoming plane wave
+            z (np.array): physical collocation points
+            k_L (float): incoming wavenumber
+            eps (np.array): permittivity at collocation points
             allow_regimes(list, optional):
                 which regimes to automatically use during the solution;
                 for different options, uses corresponding basis functions;
                 options other than listed in default are dropped.
+            x (np.array, optional): if p wave is applied, represents new coordinate system
         """
-        self.x = x
-        self.k2 = k2
-        k = np.sqrt(k2)
-        self.k = k
 
-        if k2_inc is None:
-            k2_inc = k2[0]
-        if k2_out is None:
-            k2_out = k2[-1]
-
-        self.k2_inc = k2_inc
-        self.k2_out = k2_out
-
-        self.k_inc = np.sqrt(k2_inc)
-        self.k_out = np.sqrt(k2_out)
-
+        # regimes to be applied, analysis based on dk/dx
         regimes_dict = {
             'wave': 0,
             'linear': 1,
@@ -52,10 +37,20 @@ class SemiAnalyticalSolver1D:
             'wkb': 3
         }
         allow_regimes = sorted(regimes_dict[r] for r in allow_regimes if r in regimes_dict)
+
+        k = np.sqrt(k2)
+        intervals = [(z[i], z[i+1], k[i]) for i in range(len(z) - 1)] #for convinient plotting
+        if x is None:
+            x = z
+        else:
+            if 2 in allow_regimes:
+                allow_regimes.remove(2)
+            
+
         regimes = [] #0-wave, 1-linear, 2-airy, 3-wkb
-        intervals = [(x[i], x[i+1], k[i]) for i in range(len(x) - 1)] #for convinient plotting
         a_ = [] # (k^2)'
         b_ = [] # k^2-ax
+
 
         for i in range(len(x) - 1):
             dx = x[i + 1] - x[i]
@@ -78,10 +73,17 @@ class SemiAnalyticalSolver1D:
                     regimes.append(2)
                 else:
                     regimes.append(3)
+        regimes = np.array(regimes)
+        regimes = np.where(np.isin(regimes, allow_regimes), regimes, 0) # replace disallowed regimes with plain waves
 
-        
-        self.regimes = np.array(regimes)
-        self.regimes = np.where(np.isin(self.regimes, allow_regimes), self.regimes, 0) # replace disallowed regimes with plain waves
+        # storing variables
+        self.z = z
+        self.x = x
+        self.k2 = k2
+        self.k = k
+        self.eps = eps
+
+        self.regimes = regimes
         self.intervals = intervals
         self.a_ = a_
         self.b_ = b_
@@ -180,37 +182,30 @@ class SemiAnalyticalSolver1D:
             b = k20 - a * x0
             return x0, x1, k0, k1, a, b
         
-        mask = regimes == 0
-        if mask.any():
+        for regime in np.unique(regimes):
+            mask = regimes == regime
             x0, x1, k0, k1, a, b = slice_mask(mask)
-            Rii[mask] = self._R_wave(x0, x0, k0, False)
-            Rij_inv[mask] = self._R_wave(x0, x1, k0, True)
 
-        mask = regimes == 1
-        if mask.any():
-            x0, x1, k0, k1, a, b = slice_mask(mask)
-            Rii[mask] = self._R_linear(x0, x0, False)
-            Rij_inv[mask] = self._R_linear(x0, x1, True)
-
-        mask = regimes == 2
-        if mask.any():
-            x0, x1, k0, k1, a, b = slice_mask(mask)
-            argairy0 = -(a * x0 + b) * np.pow(a+0j, -2/3)
-            argairy1 = -(a * x1 + b) * np.pow(a+0j, -2/3)
-            Rii[mask] = self._R_airy(a, argairy0, False)
-            Rij_inv[mask] = self._R_airy(a, argairy1, True)
-
-        mask = regimes == 3
-        if mask.any():
-            x0, x1, k0, k1, a, b = slice_mask(mask)
-            Rii[mask] = self._R_wkb(k0, k0, a, False)
-            Rij_inv[mask] = self._R_wkb(k0, k1, a, True)
+            if regime==0:
+                Rii[mask] = self._R_wave(x0, x0, k0, False)
+                Rij_inv[mask] = self._R_wave(x0, x1, k0, True)
+            elif regime==1:
+                Rii[mask] = self._R_linear(x0, x0, False)
+                Rij_inv[mask] = self._R_linear(x0, x1, True)
+            elif regime==2:
+                argairy0 = -(a * x0 + b) * np.pow(a+0j, -2/3)
+                argairy1 = -(a * x1 + b) * np.pow(a+0j, -2/3)
+                Rii[mask] = self._R_airy(a, argairy0, False)
+                Rij_inv[mask] = self._R_airy(a, argairy1, True)
+            elif regime==3:
+                Rii[mask] = self._R_wkb(k0, k0, a, False)
+                Rij_inv[mask] = self._R_wkb(k0, k1, a, True)
 
         ABs = np.array([[1, 0]], dtype=np_complex)
         Rlast = self._R_wave(
             np.array([x[-1]]), 
             np.array([x[-1]]), 
-            np.array([self.k_out]),
+            np.array([np.sqrt(self.k2[-1])]),
             False
         )[0]
 
@@ -228,7 +223,7 @@ class SemiAnalyticalSolver1D:
         Rfirst = self._R_wave(
             np.array([x[0]]), 
             np.array([x[0]]), 
-            np.array([self.k_inc]),
+            np.array([np.sqrt(self.k2[0])]),
             True
         )[0]
         AB = Rfirst @ AB
@@ -240,7 +235,7 @@ class SemiAnalyticalSolver1D:
         pass
 
 
-    def store_field(self, x: np.array=None, k: np.array=None):
+    def store_field(self, z: np.array=None, k: np.array=None):
         '''
         Creates a profile of a semi-analytical solution.
         Requires ABs to be generated.
@@ -254,8 +249,8 @@ class SemiAnalyticalSolver1D:
         stores:
             field   (np.array): complex-valued array of shape=x.shape
         '''
-        if x is None:
-            x = self.x
+        if z is None:
+            z = self.z
             k = self.k
 
         ABs = self.ABs
@@ -265,7 +260,7 @@ class SemiAnalyticalSolver1D:
         a_ = self.a_
         b_ = self.b_
 
-        Field = np.zeros((len(x), 2), dtype=np_complex)
+        Field = np.zeros((len(z), 2), dtype=np_complex)
         for i in range(len(ABs)):
             AB = ABs[i]
             regime = regimes[i]
@@ -273,16 +268,16 @@ class SemiAnalyticalSolver1D:
             a = a_[i]
             b = b_[i]
             
-            x0, x1, k0 = interval
-            mask = (x >= x0) * (x <= x1)
-            x_mask = x[mask]
+            z0, z1, k0 = interval
+            mask = (z >= z0) * (z <= z1)
+            z_mask = z[mask]
             k_mask = k[mask]
             if regime == 0:
-                Field[mask] = self._R_wave(x0, x_mask, k_mask[0]) @ AB
+                Field[mask] = self._R_wave(z0, z_mask, k_mask[0]) @ AB
             elif regime == 1:
-                Field[mask] = self._R_linear(x0, x_mask) @ AB
+                Field[mask] = self._R_linear(z0, z_mask) @ AB
             elif regime == 2:
-                argairy = -(a * x_mask + b) * np.pow(a+0j, -2/3)
+                argairy = -(a * z_mask + b) * np.pow(a+0j, -2/3)
                 Field[mask] = self._R_airy(a, argairy) @ AB
             else:
                 Field[mask] = self._R_wkb(k0, k_mask, a) @ AB
@@ -304,7 +299,7 @@ class SemiAnalyticalSolver1D:
     def plot_k(self):
         intervals = self.intervals
         regimes = self.regimes
-        x = np.array([interval[0] for interval in intervals])
+        z = np.array([interval[0] for interval in intervals])
         k = np.array([interval[2] for interval in intervals])
 
         labels = {
@@ -323,7 +318,7 @@ class SemiAnalyticalSolver1D:
 
         # scatter real part
         sc_r = ax_r.scatter(
-            x, k.real,
+            z, k.real,
             c=regimes,
             cmap=cmap,
             s=40,                # larger points
@@ -336,7 +331,7 @@ class SemiAnalyticalSolver1D:
 
         # scatter imag part
         sc_i = ax_i.scatter(
-            x, k.imag,
+            z, k.imag,
             c=regimes,
             cmap=cmap,
             s=40,
