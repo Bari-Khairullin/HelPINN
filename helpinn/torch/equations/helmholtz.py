@@ -132,3 +132,72 @@ class HelmholtzEqnFD1D(Equation):
 
         residual = (u2 - 2*u1 + u0) / dx**2 + k2 * u1
         return residual
+
+
+class HelmholtzAdiabatic(Equation):
+    def __init__(
+        self,
+        name: str,
+        norm,
+        weight: float,
+        x: torch.Tensor,
+        k: torch.Tensor,
+        dk: torch.Tensor
+    ):
+        super().__init__(name, norm, weight)
+        if not x.requires_grad:
+            raise ValueError("x tensor must require gradients for HelmholtzAdiabatic.")
+        if k.shape != dk.shape or k.shape != x.shape:
+            raise ValueError("k, dk, and x must share the same shape.")
+        self.x = x
+        self.k = k
+        self.dk = dk
+        pass
+
+    def get_pointwise_residual(self, model: nn.Module):
+        """
+        Evaluate residuals for the first-order system:
+            (A, B)' = M(x) (A, B)
+        with M(x) = [[ i k - k'/(2k),  k'/(2k)],
+                     [ k'/(2k),     -i k - k'/(2k)]]
+
+        The model must return two components per sample corresponding to (A, B).
+        """
+        x = self.x
+        k = self.k
+        dk = self.dk
+
+        AB = model(x)
+        if AB.shape[-1] != 2:
+            raise ValueError("Model must return two outputs representing (A, B).")
+
+        A = AB[..., 0:1]
+        B = AB[..., 1:2]
+
+        dA_dx = torch.autograd.grad(
+            outputs=A,
+            inputs=x,
+            grad_outputs=torch.ones_like(A),
+            create_graph=True,
+            retain_graph=True,
+        )[0]
+        dB_dx = torch.autograd.grad(
+            outputs=B,
+            inputs=x,
+            grad_outputs=torch.ones_like(B),
+            create_graph=True,
+            retain_graph=True,
+        )[0]
+
+        coeff = dk / 2*k
+
+        m11 = 1j * k - coeff
+        m12 = coeff
+        m21 = coeff
+        m22 = -1j * k - coeff
+
+        residual_A = dA_dx - (m11 * A + m12 * B)
+        residual_B = dB_dx - (m21 * A + m22 * B)
+
+        residual = torch.cat([residual_A, residual_B], dim=-1)
+        return residual
