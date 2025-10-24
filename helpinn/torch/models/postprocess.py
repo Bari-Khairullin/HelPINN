@@ -1,5 +1,5 @@
 import torch
-import torch.nn as nn
+import torch.nn as nn  # type: ignore
 from helpinn.utils.dtypes import *
 
 class ViewComplex(nn.Module):
