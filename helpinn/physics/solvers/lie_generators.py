@@ -7,7 +7,6 @@ class LieGeneratorsSolver1D:
         x_grid: torch.Tensor,
         k_grid: torch.Tensor,
         dk_grid: torch.Tensor,
-        eps: float = 1e-14,
         dtype=torch_complex
     ):
         """
@@ -15,13 +14,11 @@ class LieGeneratorsSolver1D:
         x_grid (torch.Tensor): domain
         k_grid (torch.Tensor): wavenumber
         dk_grid (torch.Tensor): derivative of wavenumber
-        eps (float, optional): below that value of k solver behaves differently. Defaults to 1e-14.
         dtype (_type_, optional): Defaults to torch_complex.
         """
-        self.x_grid = x_grid
+        self.x_grid = x_grid #reverting makes equations more convenient
         self.k_grid = k_grid.flip([0]) #reverting makes equations more convenient
-        self.dk_grid = dk_grid
-        self.eps = eps
+        self.dk_grid = dk_grid.flip([0])
         self.dtype = dtype
         pass
 
@@ -30,19 +27,14 @@ class LieGeneratorsSolver1D:
             a(x) = k'(x) / (2 k(x)),
             L(x) = -2 i k(x).
 
-        An exponential-Euler step treats the stiff linear term exactly
-        and is A-stable for purely imaginary L.
-
         Stores:
             torch.Tensor: Solution to the Riccati equation
         """
         x_grid = self.x_grid
         k_grid = self.k_grid
         dk_grid = self.dk_grid
-        eps = self.eps
         dtype = self.dtype
 
-        # assert x_grid.ndim == k_grid.ndim == dk_grid.ndim == 1
         assert x_grid.numel() == k_grid.numel() == dk_grid.numel()
 
         e = torch.empty_like(k_grid, dtype=dtype)
@@ -53,18 +45,43 @@ class LieGeneratorsSolver1D:
             k  = k_grid[n]
             kp = dk_grid[n]
 
-            # handle |k|≈0 → drop the −2ik e term
-            if torch.abs(k) < eps:
-                a  = kp / (2 * (k + eps))        # small-k regularisation
-                e[n + 1] = e[n] + dx * a * (1 - e[n] ** 2)
-                continue
+            E = torch.exp(-2j*k*dx)
+            Q = 1/2 * torch.log(k_grid[n+1]/k_grid[n])
+            e[n+1] = E*torch.tanh(torch.atanh(e[n])+Q)
 
-            L  = 2j * k
-            a  = kp / (2 * k)
-            N0 = a * (1 - e[n] ** 2)
+            # --- Previous explicit Lie step retained for reference ---
+            # if 2*k.abs() < 1e-12:
+            #     a = kp / 1e-12
+            # else:
+            #     a = kp / (2 * k)
+            # L = -2j * k
+            # expLdx = torch.exp(L * dx)
+            # e[n + 1] = (e[n] + a * dx) / (1 - e[n] * a * dx) * expLdx
+            # --- End of previous solver ---
+            
 
-            expLdx = torch.exp(L * dx)
-            e[n + 1] = expLdx * e[n] + (expLdx - 1) / L * N0
+            # k_safe = torch.where(
+            #     k.abs() < 1e-12,
+            #     torch.full_like(k, 1e-12),
+            #     k
+            # )
+
+            # a = (kp / (2.0 * k_safe)).to(dtype)
+            # L = (-2j * k).to(dtype)
+            # h = dx.to(dtype)
+
+            # s = 0.5 * h * L
+            # theta_sq = 0.25 * h * h * (a * a + (L * L) / 4.0)
+            # den = 1 - theta_sq
+            # den = torch.where(den.abs() < 1e-12, 1e-12, den)
+            # inv_den = 1.0 / den
+
+            # a_m = (1 + s + theta_sq) * inv_den
+            # b_m = (h * a) * inv_den
+            # c_m = b_m
+            # d_m = (1 - s + theta_sq) * inv_den
+
+            # e[n + 1] = (a_m * e[n] + b_m) / (c_m * e[n] + d_m)
 
         self.e = e
         pass
