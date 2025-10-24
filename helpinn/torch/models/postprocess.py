@@ -11,7 +11,9 @@ class ViewComplex(nn.Module):
         pass
 
     def __call__(self, u):
-        u = torch.view_as_complex(u).view(-1, 1)
+        n_samples, _ = u.shape
+        # Use view_as_complex to convert to complex tensor
+        u = torch.view_as_complex(u.view(n_samples, -1, 2))
         return u
 
 
