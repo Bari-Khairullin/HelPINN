@@ -22,19 +22,31 @@ class Problem1D(ABC):
         self,
         L: float,
         z_phys: Tuple[float, float],
+        z_plasma: Tuple[float, float] | None = None,
+        z_smoothing: Tuple[float, float] | None = None,
+        eps_plasma: complex = 1.0 + 0j,
+        eps_in: complex = 1.0 + 0j,
+        eps_out: complex = 1.0 + 0j,
         wave_type: str = "s",
         theta: float = 0.0,
-        densify: float = 1.0,
+        densify: float = 10.0,
         strat: str = "linear",
         amount_pts: int | None = None,
     ) -> None:
-        if L == 0:
-            raise ValueError("Wavelength L must be non-zero.")
-        if densify < 1.0:
-            raise ValueError("densify must be >= 1.")
+
+        if z_plasma is None:
+            z_plasma = z_phys
+        if z_smoothing is None:
+            z_smoothing = z_plasma
+        self.z_phys = z_phys
+        self.z_plasma = z_plasma
+        self.z_smoothing = z_smoothing
+        # self._validate_regions()
 
         self.L = L
-        self.z_phys = z_phys
+        self.eps_in = eps_in
+        self.eps_out = eps_out
+        self.eps_plasma = eps_plasma
         self.wave_type = wave_type
         self.theta = theta
         self.densify = densify
@@ -44,40 +56,40 @@ class Problem1D(ABC):
         self.sim_size = z_phys[1] - z_phys[0]
 
         if amount_pts is None:
-            amount_pts = self._estimate_default_points()
-        if amount_pts <= 1:
-            raise ValueError("amount_pts must be > 1.")
+            self.amount_pts = self._estimate_default_points()
+        else:
+            self.amount_pts = amount_pts
 
-        self.amount_pts = amount_pts
-        self.dz = self.sim_size / amount_pts
-
-        self.z = self.sample_z(z_phys[0], z_phys[1], amount_pts, strat)
-        self.eps = self.build_eps_profile(self.z)
-        if self.eps.shape != self.z.shape:
-            raise ValueError("build_eps_profile must return an array matching z-grid size.")
-        self.eps = self.eps.astype(np_complex)
+        self.z = self._sample_z(strat)
+        self.eps = self._build_eps_profile()
+        self.eps = self._linear_smoothing().astype(np_complex)
 
         self.k2 = self.eps * self.k_L**2
-        self.x, self.k2_angle = self.adjust_polarization_angle()
-
-    # ---- Required overrides -------------------------------------------------
-
-    @abstractmethod
-    def estimate_eps_scale(self) -> float:
-        """Return a scale parameter capturing the magnitude of epsilon."""
+        self.k = np.sqrt(self.k2).astype(np_complex)
+        self.x, self.k2_angle = self._adjust_polarization_angle()
+        self.dx, self.dk, self.dk2 = self._compute_derivatives()
+        pass
 
     @abstractmethod
-    def build_eps_profile(self, z: np.ndarray) -> np.ndarray:
+    def _build_eps_profile(self) -> np.ndarray:
         """Construct complex permittivity profile on grid z."""
 
     # ---- Sampling utilities -------------------------------------------------
 
     def _estimate_default_points(self) -> int:
-        scale = max(1.0, float(self.estimate_eps_scale()))
+        scale = max(
+            1.0, 
+            np.sqrt(np.abs(self.eps_plasma)), 
+            np.sqrt(np.abs(self.eps_out)),
+            np.sqrt(np.abs(self.eps_in)),
+        )
         pts = math.ceil(np.abs(self.k_L) * scale * self.sim_size * self.densify)
         return max(2, pts)
 
-    def sample_z(self, z0: float, z1: float, amount_pts: int, strat: str) -> np.ndarray:
+    def _sample_z(self, strat: str) -> np.ndarray:
+        z0 = self.z_phys[0]
+        z1 = self.z_phys[1]
+        amount_pts = self.amount_pts
         if strat == "linear":
             return np.linspace(z0, z1, amount_pts, dtype=np_float)
         if strat == "uniform":
@@ -87,26 +99,23 @@ class Problem1D(ABC):
 
     # ---- Boundary-condition helpers ----------------------------------------
 
-    def boundary_regions(self) -> Dict[str, Tuple[float, float]]:
-        """Return integration windows for 'left'/'right' boundary sampling."""
-        z0, z1 = self.z_phys
-        pad = 0.05 * (z1 - z0)
-        return {"left": (z0, z0 + pad), "right": (z1 - pad, z1)}
-
-    def sample_BC(self, strat: str, side: str) -> Tuple[np.ndarray, np.ndarray]:
-        regions = self.boundary_regions()
+    def sample_BC(self, side: str) -> Tuple[np.ndarray, np.ndarray]:
+        regions = {
+            "left": (self.z_phys[0], self.z_smoothing[0]),
+            "right": (self.z_smoothing[1], self.z_phys[1])
+        }
         if side not in regions:
             raise ValueError(f"Unknown side '{side}'. Available sides: {list(regions)}")
 
         z0, z1 = regions[side]
         mask = (self.z > z0) * (self.z <= z1)
         x = self.x[mask]
-        k = np.sqrt(self.k2_angle)[mask]
-        return x, k
+        k_angle = np.sqrt(self.k2_angle[mask]).astype(np_complex)
+        return x, k_angle
 
     # ---- Wave polarisation handling ----------------------------------------
 
-    def adjust_polarization_angle(self) -> Tuple[np.ndarray, np.ndarray]:
+    def _adjust_polarization_angle(self) -> Tuple[np.ndarray, np.ndarray]:
         kappa2 = self.k_L**2 * np.sin(self.theta) ** 2
         k2_angle = (self.k2 - kappa2).astype(np_complex)
 
@@ -121,6 +130,34 @@ class Problem1D(ABC):
             raise ValueError("wave_type must be 's' or 'p'.")
         return x, k2_angle
 
+    def _compute_derivatives(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Compute centered finite-difference derivatives of k and k^2."""
+        x = self.x
+        k2 = self.k2_angle
+        k = self.k
+
+        dx = np.diff(x, prepend=x[0], append=x[-1])
+        dx[0] = x[1] - x[0]
+        dx[-1] = x[-1] - x[-2]
+
+
+        dk = np.zeros_like(k2, dtype=np_complex)
+        dk2 = np.zeros_like(k2, dtype=np_complex)
+
+        dx_forward = x[2:] - x[:-2]
+        dk[1:-1] = (k[2:] - k[:-2]) / dx_forward
+        dk2[1:-1] = (k2[2:] - k2[:-2]) / dx_forward
+
+        dx_left = x[1] - x[0]
+        dk[0] = (k[1] - k[0]) / dx_left
+        dk2[0] = (k2[1] - k2[0]) / dx_left
+
+        dx_right = x[-1] - x[-2]
+        dk[-1] = (k[-1] - k[-2]) / dx_right
+        dk2[-1] = (k2[-1] - k2[-2]) / dx_right
+
+        return dx, dk, dk2
+
     # ---- Plotting utilities -------------------------------------------------
 
     def _to_numpy(self, arr) -> np.ndarray:
@@ -130,7 +167,7 @@ class Problem1D(ABC):
             return arr
         return np.asarray(arr)
 
-    def plot_field(  # pragma: no cover - plotting convenience
+    def plot_field(
         self,
         z,
         field,
@@ -169,6 +206,49 @@ class Problem1D(ABC):
         else:
             return ax
 
+    # ---- Smoothing utilities -----------------------------------------------
+
+    @staticmethod
+    def _validate_regions(self) -> None:
+        z0, z1 = self.z_phys
+        zp0, zp1 = self.z_plasma
+        zs0, zs1 = self.z_smoothing
+        if not (z0 <= zs0 <= zp0):
+            raise ValueError("Expected z_phys[0] <= z_smoothing[0] <= z_plasma[0].")
+        if not (zp0 < zp1 <= zs1 <= z1):
+            raise ValueError("Expected z_plasma[0] < z_plasma[1] <= z_smoothing[1] <= z_phys[1].")
+        pass
+
+    def _linear_smoothing(self) -> np.ndarray:
+        """Piecewise-linear window equal to one inside the plasma region."""
+        z = self.z
+        zs0, zs1 = self.z_smoothing
+        zp0, zp1 = self.z_plasma
+        eps_in = self.eps_in
+        eps_out = self.eps_out
+        eps = self.eps
+
+        smoothed_eps = np.zeros_like(z, dtype=np_complex)
+
+        mask = z < zs0
+        smoothed_eps[mask] += eps_in
+
+        mask = (z >= zs0) & (z < zp0)
+        eps_high = eps[mask][-1]
+        smoothed_eps[mask] += eps_in + (z[mask] - zs0) * (eps_high - eps_in) / (zp0 - zs0)
+
+        mask = (z >= zp0) & (z <= zp1)
+        smoothed_eps[mask] += eps[mask]
+
+        mask = (z > zp1) & (z <= zs1)
+        eps_high = eps[mask][0]
+        smoothed_eps[mask] += eps_high + (z[mask] - zp1) * (eps_out - eps_high) / (zs1 - zp1)
+
+        mask = z > zs1
+        smoothed_eps[mask] += eps_out
+
+        return smoothed_eps
+
     def plot_k(  # pragma: no cover - plotting convenience
         self,
         field: Tuple[Iterable, Iterable] | None = None,
@@ -176,11 +256,11 @@ class Problem1D(ABC):
         ax: plt.Axes | None = None,
         show: bool = True,
     ) -> plt.Axes:
-        """Visualise real/imaginary part of squared local wavenumber with optional field."""
+        """Visualise the complex permittivity with optional field overlay."""
         z = self.z
-        k2 = self.k2_angle
-        k2_real = k2.real
-        k2_imag = k2.imag
+        eps = self.eps
+        eps_real = np.real(eps)
+        eps_imag = np.imag(eps)
 
         if ax is None:
             fig, ax = plt.subplots(figsize=(10, 3))
@@ -191,14 +271,24 @@ class Problem1D(ABC):
         transparency = 0.25 if field is None else 0.10
         line_alpha = 1.0 if field is None else 0.6
         ax.fill_between(
-            z, 0, k2_real, color="tab:blue", alpha=transparency, label=r"$\Re\{k^2(z)\}$"
+            z,
+            0,
+            eps_real,
+            color="tab:blue",
+            alpha=transparency,
+            label=r"$\Re\{\varepsilon(z)\}$",
         )
         ax.fill_between(
-            z, 0, k2_imag, color="tab:red", alpha=transparency, label=r"$\Im\{k^2(z)\}$"
+            z,
+            0,
+            eps_imag,
+            color="tab:red",
+            alpha=transparency,
+            label=r"$\Im\{\varepsilon(z)\}$",
         )
-        ax.plot(z, k2_real, color="tab:blue", lw=1.0, alpha=line_alpha)
-        ax.plot(z, k2_imag, color="tab:red", lw=1.0, alpha=line_alpha)
-        ax.set_ylabel(r"$k^2(z)$")
+        ax.plot(z, eps_real, color="tab:blue", lw=1.0, alpha=line_alpha)
+        ax.plot(z, eps_imag, color="tab:red", lw=1.0, alpha=line_alpha)
+        ax.set_ylabel(r"$\varepsilon(z)$")
         ax.set_xlabel("z")
 
         if field is not None:
@@ -237,14 +327,15 @@ class Problem1D(ABC):
                 framealpha=0.95,
             )
         legend.get_frame().set_facecolor("white")
-
-        ax.set_title("Squared local wavenumber profile")
+        
+        waveinv = math.ceil(1 / self.L)
+        ax.set_title(f"Permittivity profile (wavelength=1/{waveinv})")
         fig.tight_layout()
         if show:
             plt.show()
         else:
             return ax
 
-    def decorate_field_plot(self, ax: plt.Axes) -> None:  # pragma: no cover - hook
+    def _decorate_field_plot(self, ax: plt.Axes) -> None:  # pragma: no cover - hook
         """Hook for subclasses to add geometry annotations."""
         return

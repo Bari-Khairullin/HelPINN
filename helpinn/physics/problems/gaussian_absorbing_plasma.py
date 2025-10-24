@@ -6,34 +6,31 @@ import numpy as np
 
 from helpinn.utils.dtypes import np_complex
 
-from .base_plasma import BasePlasma1DProfile
+from .problem1d import Problem1D
 
 
-class GaussianAbsorbingPlasmaProfile(BasePlasma1DProfile):
+class GaussianAbsorbingPlasmaProfile(Problem1D):
     """Plasma slab with Gaussian real-index bump and absorbing halo."""
 
     def __init__(
         self,
-        L: float,
-        z_phys: Tuple[float, float],
-        eps_background: complex = 1.0 + 0j,
-        real_peak: float = 3.0,
-        imag_peak: float = 0.5,
         sigma: float = 0.3,
         **kwargs,
     ) -> None:
-        self.eps_background = complex(eps_background)
-        self.real_peak = real_peak
-        self.imag_peak = imag_peak
+        
         self.sigma = sigma
-        self.center = 0.5 * (z_phys[0] + z_phys[1])
-        super().__init__(L=L, z_phys=z_phys, **kwargs)
+        super().__init__(**kwargs)
+        pass
 
-    def estimate_eps_scale(self) -> float:
-        return max(np.sqrt(np.abs(self.eps_background)), np.sqrt(np.abs(self.real_peak)))
+    def _build_eps_profile(self) -> np.ndarray:
+        z = self.z
+        eps_plasma = self.eps_plasma
+        real_peak = eps_plasma.real
+        imag_peak = eps_plasma.imag
+        center = 0.5 * (self.z_plasma[0] + self.z_plasma[1])
+        sigma = self.sigma
 
-    def build_eps_profile(self, z: np.ndarray) -> np.ndarray:
-        gaussian = np.exp(-((z - self.center) ** 2) / (2 * self.sigma**2))
-        real_part = self.eps_background + (self.real_peak - self.eps_background.real) * gaussian
-        imag_part = self.imag_peak * np.exp(-((z - self.center) ** 2) / (self.sigma**2))
-        return (real_part + 1j * imag_part).astype(np_complex)
+        gaussian = np.exp(-((z - center) ** 2) / (2 * sigma**2))
+
+        eps = real_peak * gaussian + 1j * imag_peak * gaussian + self.eps_in
+        return eps.astype(np_complex)

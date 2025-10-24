@@ -6,40 +6,40 @@ import numpy as np
 
 from helpinn.utils.dtypes import np_complex
 
-from .base_plasma import BasePlasma1DProfile
+from .problem1d import Problem1D
 
 
-class PeriodicComplexPlasmaProfile(BasePlasma1DProfile):
+class PeriodicComplexPlasmaProfile(Problem1D):
     """Periodic modulation of both real and imaginary index components."""
 
     def __init__(
         self,
-        L: float,
-        z_phys: Tuple[float, float],
-        eps_background: complex = 1.5 + 0.0j,
-        real_contrast: float = 0.6,
-        imag_contrast: float = 0.2,
         periods: int = 3,
-        phase_shift: float = 0.0,
         **kwargs,
     ) -> None:
-        self.eps_background = complex(eps_background)
-        self.real_contrast = real_contrast
-        self.imag_contrast = imag_contrast
+
         self.periods = periods
-        self.phase_shift = phase_shift
-        super().__init__(L=L, z_phys=z_phys, **kwargs)
+        super().__init__(**kwargs)
+        pass
 
-    def estimate_eps_scale(self) -> float:
-        max_real = np.abs(self.eps_background.real) + np.abs(self.real_contrast)
-        max_imag = np.abs(self.eps_background.imag) + np.abs(self.imag_contrast)
-        return max(np.sqrt(max_real), np.sqrt(max_imag))
-
-    def build_eps_profile(self, z: np.ndarray) -> np.ndarray:
-        z0, z1 = self.z_phys
-        total_length = z1 - z0
+    def _decorate_field_plot(self, ax):
+        zs0, zs1 = self.z_smoothing
+        zp0, zp1 = self.z_plasma
+        ax.axvline(zs0, c="orange", ls="--", label="smoothing")
+        ax.axvline(zs1, c="orange", ls="--")
+        ax.axvline(zp0, c="red", ls="--", label="periodic core")
+        ax.axvline(zp1, c="red", ls="--")
+        ax.legend()
+        pass
+    
+    def _build_eps_profile(self) -> np.ndarray:
+        z = self.z
+        total_length = self.z_plasma[1] - self.z_plasma[0]
         omega = 2 * np.pi * self.periods / total_length
-        base_phase = omega * (z - z0) + self.phase_shift
-        real_part = self.eps_background.real + self.real_contrast * np.sin(base_phase)
-        imag_part = self.eps_background.imag + self.imag_contrast * np.cos(base_phase)
-        return (real_part + 1j * imag_part).astype(np_complex)
+        base_phase = omega * (z - self.z_plasma[0])
+
+        real_mod = self.eps_in.real + self.eps_plasma.real * np.sin(base_phase)
+        imag_mod = self.eps_in.imag + self.eps_plasma.imag * np.cos(base_phase)
+
+        eps = real_mod + 1j * imag_mod
+        return eps.astype(np_complex)
