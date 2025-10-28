@@ -1,6 +1,7 @@
 import numpy as np
 from scipy.special import airy
 from helpinn.utils.dtypes import *
+from helpinn.physics.problems import Problem1D
 
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
@@ -10,24 +11,23 @@ plt.style.use(['science', 'no-latex'])
 class SemiAnalyticalSolver1D:
     def __init__(
             self, 
-            z: np.array,
-            k2: np.array,
-            eps: np.array,
-            allow_regimes: list=['wave', 'linear', 'airy', 'wkb'],
-            x: np.array=None
+            problem: Problem1D,
+            allow_regimes: list=['wave', 'linear', 'airy', 'wkb']
     ):
         """_summary_
 
         Args:
-            z (np.array): physical collocation points
-            k_L (float): incoming wavenumber
-            eps (np.array): permittivity at collocation points
+            problem(Problem1D): problem to be solved
             allow_regimes(list, optional):
                 which regimes to automatically use during the solution;
                 for different options, uses corresponding basis functions;
                 options other than listed in default are dropped.
-            x (np.array, optional): if p wave is applied, represents new coordinate system
         """
+        z = problem.z
+        x = problem.x
+        k = problem.k
+        k2 = problem.k2
+        eps = problem.eps
 
         # regimes to be applied, analysis based on dk/dx
         regimes_dict = {
@@ -38,7 +38,6 @@ class SemiAnalyticalSolver1D:
         }
         allow_regimes = sorted(regimes_dict[r] for r in allow_regimes if r in regimes_dict)
 
-        k = np.sqrt(k2)
         intervals = [(z[i], z[i+1], k[i]) for i in range(len(z) - 1)] #for convinient plotting
         if x is None:
             x = z
