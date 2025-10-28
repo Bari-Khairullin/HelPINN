@@ -54,7 +54,7 @@ class Problem1D(ABC):
         if amount_pts is None:
             self.amount_pts = self._estimate_default_points()
 
-        self.z = self._sample_z(strat)
+        self.z = self._sample_z()
         self.eps = self._build_eps_profile()
         self.eps = self._linear_smoothing().astype(np_complex)
 
@@ -80,31 +80,43 @@ class Problem1D(ABC):
         pts = math.ceil(np.abs(self.k_L) * scale * self.sim_size * self.densify)
         return max(2, pts)
 
-    def _sample_z(self, strat: str) -> np.ndarray:
+    def _sample_z(self) -> np.ndarray:
         z0 = self.z_phys[0]
         z1 = self.z_phys[1]
         amount_pts = self.amount_pts
-        if strat == "linear":
+        if self.strat == "linear":
             return np.linspace(z0, z1, amount_pts, dtype=np_float)
-        if strat == "uniform":
+        if self.strat == "uniform":
             z = np.random.uniform(z0, z1, amount_pts).astype(np_float)
             return np.sort(z)
         raise ValueError("Sampling strategy not supported. Expected 'linear' or 'uniform'.")
 
     # ---- Boundary-condition helpers ----------------------------------------
 
-    def sample_BC(self, side: str) -> Tuple[np.ndarray, np.ndarray]:
+    def sample_BC(self, side: str, thick: None) -> Tuple[np.ndarray, np.ndarray]:
+        p1 = self.z_phys[0]
+        p4 = self.z_phys[1]
+        p2 = self.z_smoothing[0] if thick is None else (p1+thick)
+        p3 = self.z_smoothing[1] if thick is None else (p4-thick)
         regions = {
-            "left": (self.z_phys[0], self.z_smoothing[0]),
-            "right": (self.z_smoothing[1], self.z_phys[1])
+            "left": (p1, p2),
+            "right": (p3, p4)
         }
         if side not in regions:
             raise ValueError(f"Unknown side '{side}'. Available sides: {list(regions)}")
 
         z0, z1 = regions[side]
         mask = (self.z > z0) * (self.z <= z1)
-        x = self.x[mask]
-        k_angle = np.sqrt(self.k2_angle[mask]).astype(np_complex)
+        if mask.any():
+            x = self.x[mask]
+            k_angle = np.sqrt(self.k2_angle[mask]).astype(np_complex)
+        else:
+            if side == 'left':
+                x = self.x[:1]
+                k_angle = np.sqrt(self.k2_angle[:1]).astype(np_complex)
+            else:
+                x = self.x[-1:]
+                k_angle = np.sqrt(self.k2_angle[-1:]).astype(np_complex)
         return x, k_angle
 
     # ---- Wave polarisation handling ----------------------------------------
