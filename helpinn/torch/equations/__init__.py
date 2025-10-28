@@ -4,3 +4,4 @@ from .helmholtz import *
 from .norms import *
 from .riccati import *
 from .bc_dirichlet import *
+from .hard_dirichlet import *
