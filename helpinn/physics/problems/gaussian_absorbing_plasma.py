@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Tuple
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -8,18 +9,13 @@ from helpinn.utils.dtypes import np_complex
 
 from .problem1d import Problem1D
 
-
+@dataclass
 class GaussianAbsorbingPlasmaProfile(Problem1D):
     """Plasma slab with Gaussian real-index bump and absorbing halo."""
 
-    def __init__(
-        self,
-        sigma: float = 0.3,
-        **kwargs,
-    ) -> None:
-        
-        self.sigma = sigma
-        super().__init__(**kwargs)
+    sigma: float = 0.3
+    def __post_init__(self) -> None:
+        super(GaussianAbsorbingPlasmaProfile, self).__post_init__()
         pass
 
     def _build_eps_profile(self) -> np.ndarray:

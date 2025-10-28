@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Tuple
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -8,16 +9,11 @@ from helpinn.utils.dtypes import np_complex
 
 from .problem1d import Problem1D
 
-
+@dataclass
 class PiecewiseLinearPlasmaProfile(Problem1D):
     """Three-region plasma with linear ramps ensuring continuity."""
-
-    def __init__(
-        self,
-        **kwargs,
-    ) -> None:
-
-        super().__init__(**kwargs)
+    def __post_init__(self) -> None:
+        super(PiecewiseLinearPlasmaProfile, self).__post_init__()
         pass
 
     def _build_eps_profile(self) -> np.ndarray:

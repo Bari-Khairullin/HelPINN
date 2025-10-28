@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from typing import Dict, Iterable, Tuple
+from typing import Iterable, Tuple
+from dataclasses import dataclass
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -14,51 +15,44 @@ plt.style.use(["science", "no-latex"])
 
 from helpinn.utils.dtypes import np_complex, np_float
 
-
+@dataclass
 class Problem1D(ABC):
     """Abstract base class for 1D plasma (or Helmholtz-like) problems."""
 
-    def __init__(
-        self,
-        L: float,
-        z_phys: Tuple[float, float],
-        z_plasma: Tuple[float, float] | None = None,
-        z_smoothing: Tuple[float, float] | None = None,
-        eps_plasma: complex = 1.0 + 0j,
-        eps_in: complex = 1.0 + 0j,
-        eps_out: complex = 1.0 + 0j,
-        wave_type: str = "s",
-        theta: float = 0.0,
-        densify: float = 10.0,
-        strat: str = "linear",
-        amount_pts: int | None = None,
-    ) -> None:
+    L: float
+    z_phys: Tuple[float, float]
+    z_plasma: Tuple[float, float] = None
+    z_smoothing: Tuple[float, float] = None
+    eps_plasma: complex = 1.0 + 0j
+    eps_in: complex = 1.0 + 0j
+    eps_out: complex = 1.0 + 0j
+    wave_type: str = "s"
+    theta: float = 0.0
+    densify: float = 10.0
+    strat: str = "linear"
+    amount_pts: int = None
+    def __post_init__(self) -> None:
 
+        # unpack parameters
+        L = self.L
+        z_phys = self.z_phys
+        z_plasma = self.z_plasma
+        z_smoothing = self.z_smoothing
+        amount_pts = self.amount_pts
+
+        # post init
         if z_plasma is None:
             z_plasma = z_phys
         if z_smoothing is None:
             z_smoothing = z_plasma
-        self.z_phys = z_phys
         self.z_plasma = z_plasma
         self.z_smoothing = z_smoothing
-        # self._validate_regions()
-
-        self.L = L
-        self.eps_in = eps_in
-        self.eps_out = eps_out
-        self.eps_plasma = eps_plasma
-        self.wave_type = wave_type
-        self.theta = theta
-        self.densify = densify
-        self.strat = strat
 
         self.k_L = 2 * np.pi / L
         self.sim_size = z_phys[1] - z_phys[0]
 
         if amount_pts is None:
             self.amount_pts = self._estimate_default_points()
-        else:
-            self.amount_pts = amount_pts
 
         self.z = self._sample_z(strat)
         self.eps = self._build_eps_profile()
@@ -199,7 +193,7 @@ class Problem1D(ABC):
 
         ax.set_xlabel(r"$z, \mu$")
         ax.legend()
-        self.decorate_field_plot(ax)
+        self._decorate_field_plot(ax)
         fig.tight_layout()
         if show:
             plt.show()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Tuple
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -8,18 +9,13 @@ from helpinn.utils.dtypes import np_complex
 
 from .problem1d import Problem1D
 
-
+@dataclass
 class PeriodicComplexPlasmaProfile(Problem1D):
     """Periodic modulation of both real and imaginary index components."""
 
-    def __init__(
-        self,
-        periods: int = 3,
-        **kwargs,
-    ) -> None:
-
-        self.periods = periods
-        super().__init__(**kwargs)
+    periods: int = 3
+    def __post_init__(self) -> None:
+        super(PeriodicComplexPlasmaProfile, self).__post_init__()
         pass
 
     def _decorate_field_plot(self, ax):
