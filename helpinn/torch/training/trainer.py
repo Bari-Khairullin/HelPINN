@@ -7,6 +7,7 @@ from helpinn.utils.dtypes import *
 from helpinn.utils.autodict import AutoDictList
 
 from tqdm import tqdm
+from copy import deepcopy
 import numpy as np
 import matplotlib.pyplot as plt
 import scienceplots
@@ -86,7 +87,7 @@ class Trainer:
 
         pass
 
-    def plot_loss(self):
+    def plot_loss(self, return_axes: bool=False):
         """Plot non-weighted loss history.
         NOTE: if some equation with 
         previously unknown name was added to the
@@ -95,25 +96,38 @@ class Trainer:
         If validation process has not been called
         one subplot will be empty (BUG)
         """
-        fig, axes = plt.subplots(1, 2, figsize=(10, 5))
-        for key, val in self.loss_history['train'].items():
-            if 'weighted' in key:
-                pass
-            else:
-                axes[0].plot(val, label=key)
-        
-        for key, val in self.loss_history['val'].items():
-            if 'weighted' in key:
-                pass
-            else:
+        train_losses = [
+            (key, val) for key, val in self.loss_history['train'].items()
+            if 'weighted' not in key and len(val) > 0 and 'total' not in key
+        ]
+        val_losses = [
+            (key, val) for key, val in self.loss_history['val'].items()
+            if 'weighted' not in key and len(val) > 0 and 'total' not in key
+        ]
+        has_val = len(val_losses) > 0
+
+        ncols = 2 if has_val else 1
+        fig, axes_obj = plt.subplots(1, ncols, figsize=(5 * ncols, 5))
+        axes = list(axes_obj) if has_val else [axes_obj]
+
+        for key, val in train_losses:
+            axes[0].plot(val, label=key)
+
+        if has_val:
+            for key, val in val_losses:
                 axes[1].plot(val, label=key)
 
         axes[0].set_title('Train loss')
-        axes[1].set_title('Val loss')
-        for ax in axes.flatten():
-            ax.set_yscale('log')
-            ax.legend()
+        if has_val:
+            axes[1].set_title('Val loss')
 
+        for ax in axes:
+            ax.set_yscale('log')
+            if ax.has_data():
+                ax.legend()
+
+        if return_axes:
+            return axes_obj
         plt.show()
         pass
 
@@ -151,28 +165,37 @@ class Trainer:
         train_loss = 1e10
         val_loss = 1e10
         best_train_loss = float('inf')
-        self.best_model_state = None
+        train_loss_iter_after_best = 0
+        val_loss_iter_after_best = 0
+        self.best_model_state = self.model.state_dict()
 
         for optimizer, epochs in opt_steps:
-            pbar = tqdm(range(epochs))
+            pbar = tqdm(range(epochs), leave=False)
             
-            for epoch, _ in enumerate(pbar):
+            for epoch in pbar:
                 pbar.set_description(f'Train={train_loss:e}\t Val={val_loss:e}')
 
                 train_step(train_ds, optimizer)
                 train_loss = self.loss_history['train']['total'][-1]
+                train_loss_iter_after_best += 1
+                if np.isnan(train_loss):
+                    print('NaN loss encountered, stopping training.')
+                    break
                 
                 if train_loss < best_train_loss:
                     best_train_loss = train_loss
-                    self.best_model_state = self.model.state_dict()
+                    self.best_model_state = deepcopy(self.model.state_dict())
+                    train_loss_iter_after_best = 0
+                    val_loss_iter_after_best = 0
 
                 if train_loss < min_train_loss:
                     print('Reached min train loss')
                     break
 
-                if epoch % val_step == 0 and epoch!=0:
+                if epoch % val_step == 0 and epoch!=0 and val_ds is not None:
                     inference(val_ds)
                     val_loss = self.loss_history['val']['total'][-1]
+                    val_loss_iter_after_best += 1
                 
                 if softadapt_object is not None and \
                 epoch % 5 == 0 and epoch != 0:
@@ -186,6 +209,16 @@ class Trainer:
                             *loss_histories, verbose=False
                         )
                         train_ds.update_weights(weights)
+
+            print("Restoring best model state...")
+            for _ in range(train_loss_iter_after_best):
+                for key, val in self.loss_history['train'].items():
+                    self.loss_history['train'][key].pop(-1)
+            print(f"Removed {train_loss_iter_after_best} train loss points.")
+            for _ in range(val_loss_iter_after_best):
+                for key, val in self.loss_history['val'].items():
+                    self.loss_history['val'][key].pop(-1)
+            print(f"Removed {val_loss_iter_after_best} val loss points.")
 
             self.model.load_state_dict(self.best_model_state)
         pass
