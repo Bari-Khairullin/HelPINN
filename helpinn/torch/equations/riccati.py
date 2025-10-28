@@ -62,7 +62,7 @@ class HelmholtzFromRicattiData(Equation):
     def __init__(self, name, norm, weight, problem, u_true):
         super().__init__(name, norm, weight)
         self.lie_analytical_solver = LieGeneratorsSolver1D(problem)
-        self.u_true = u_true
+        self.u_true = torch.tensor(u_true).view(-1, 1)
         pass
     def get_pointwise_residual(self, model):
         e_pred = model(self.lie_analytical_solver.x)
