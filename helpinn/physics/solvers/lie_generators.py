@@ -1,25 +1,22 @@
 import torch
 from helpinn.utils.dtypes import *
+from helpinn.physics.problems import Problem1D
 
 class LieGeneratorsSolver1D:
-    def __init__(
-        self,
-        x_grid: torch.Tensor,
-        k_grid: torch.Tensor,
-        dk_grid: torch.Tensor,
-        dtype=torch_complex
-    ):
+    def __init__(self, problem: Problem1D=None):
         """
         Args:
-        x_grid (torch.Tensor): domain
-        k_grid (torch.Tensor): wavenumber
-        dk_grid (torch.Tensor): derivative of wavenumber
-        dtype (_type_, optional): Defaults to torch_complex.
+        problem(Problem1D): problem to be solved
         """
-        self.x_grid = x_grid #reverting makes equations more convenient
-        self.k_grid = k_grid.flip([0]) #reverting makes equations more convenient
-        self.dk_grid = dk_grid.flip([0])
-        self.dtype = dtype
+
+        if problem is not None:
+            x = torch.tensor(problem.x).view(-1, 1)
+            k = torch.tensor(problem.k).view(-1, 1)
+            dk = torch.tensor(problem.dk).view(-1, 1)
+            self.problem = problem
+            self.x = x.detach().cpu().clone()
+            self.k = k.detach().cpu().clone().flip([0]) #reverting makes equations more convenient
+            self.dk = dk.detach().cpu().clone().flip([0])
         pass
 
     def _store_e(self) -> torch.Tensor:
@@ -30,63 +27,30 @@ class LieGeneratorsSolver1D:
         Stores:
             torch.Tensor: Solution to the Riccati equation
         """
-        x_grid = self.x_grid
-        k_grid = self.k_grid
-        dk_grid = self.dk_grid
-        dtype = self.dtype
+        x = self.x
+        k = self.k
+        dk = self.dk
 
-        assert x_grid.numel() == k_grid.numel() == dk_grid.numel()
+        assert x.numel() == k.numel() == dk.numel()
 
-        e = torch.empty_like(k_grid, dtype=dtype)
-        e[0] = torch.tensor(0.0, dtype=dtype)
+        e = torch.empty_like(k)
+        e[0] = torch.tensor(0.0)
 
-        for n in range(len(x_grid) - 1):
-            dx = x_grid[n + 1] - x_grid[n]
-            k  = k_grid[n]
-            kp = dk_grid[n]
-
-            E = torch.exp(-2j*k*dx)
-            Q = 1/2 * torch.log(k_grid[n+1]/k_grid[n])
+        for n in range(len(x) - 1):
+            dx = x[n + 1] - x[n]
+            E = torch.exp(-2j*k[n]*dx)
+            Q = 1/2 * torch.log(k[n+1]/k[n])
             e[n+1] = E*torch.tanh(torch.atanh(e[n])+Q)
-
-            # --- Previous explicit Lie step retained for reference ---
-            # if 2*k.abs() < 1e-12:
-            #     a = kp / 1e-12
-            # else:
-            #     a = kp / (2 * k)
-            # L = -2j * k
-            # expLdx = torch.exp(L * dx)
-            # e[n + 1] = (e[n] + a * dx) / (1 - e[n] * a * dx) * expLdx
-            # --- End of previous solver ---
-            
-
-            # k_safe = torch.where(
-            #     k.abs() < 1e-12,
-            #     torch.full_like(k, 1e-12),
-            #     k
-            # )
-
-            # a = (kp / (2.0 * k_safe)).to(dtype)
-            # L = (-2j * k).to(dtype)
-            # h = dx.to(dtype)
-
-            # s = 0.5 * h * L
-            # theta_sq = 0.25 * h * h * (a * a + (L * L) / 4.0)
-            # den = 1 - theta_sq
-            # den = torch.where(den.abs() < 1e-12, 1e-12, den)
-            # inv_den = 1.0 / den
-
-            # a_m = (1 + s + theta_sq) * inv_den
-            # b_m = (h * a) * inv_den
-            # c_m = b_m
-            # d_m = (1 - s + theta_sq) * inv_den
-
-            # e[n + 1] = (a_m * e[n] + b_m) / (c_m * e[n] + d_m)
-
         self.e = e
         pass
     
-    def get_h(self, e: torch.Tensor) -> torch.Tensor:
+    def get_h(
+            self,
+            e: torch.Tensor,
+            x: torch.Tensor=None,
+            k: torch.Tensor=None,
+            dk: torch.Tensor=None
+    ) -> torch.Tensor:
         """Integrate h'=ik-k'/(2k) * e
 
         Args:
@@ -95,14 +59,14 @@ class LieGeneratorsSolver1D:
         Returns:
             torch.Tensor: h
         """
-        x_grid = self.x_grid
-        k_grid = self.k_grid
-        dk_grid = self.dk_grid
-        dtype = self.dtype
+        if x is None or k is None or dk is None:
+            x = self.x
+            k = self.k
+            dk = self.dk
 
-        dx = x_grid[1] - x_grid[0]
-        dh = 1j * k_grid - dk_grid / (2 * k_grid) * e
-        h = torch.zeros_like(dh, dtype=dtype)
+        dx = x[1] - x[0]
+        dh = 1j * k - dk / (2 * k) * e
+        h = torch.zeros_like(dh)
         h[1:] = torch.cumsum(0.5 * (dh[:-1] + dh[1:]) * dx, dim=0)
         
         self.h = h
@@ -116,7 +80,6 @@ class LieGeneratorsSolver1D:
         self.h = self.get_h(self.e)
         pass
 
-    # NOTE: works for continuous k only
     def get_evolution_operator(self, e: torch.Tensor, h: torch.Tensor) -> torch.Tensor:
         """Calculate U=exp(eE)exp(hH)
         which is an evolution operator
@@ -154,17 +117,22 @@ class LieGeneratorsSolver1D:
         pass
     
     
-    def get_field_from_evolution(self, evolution):
-        k_grid = self.k_grid
+    def get_field_from_evolution(self, evolution, k=None):
+        if k is None:
+            k = self.k
         Y = evolution[:,:, 1]
         Y = Y / Y[-1, 1]
-        field = (Y[:, 0] + Y[:, 1]) / torch.sqrt(k_grid).flatten()
+        field = (Y[:, 0] + Y[:, 1]) / torch.sqrt(k).flatten()
         return field.flip([0])
     
-    def get_field_custom_e(self, e):
-        h = self.get_h(e)
+    def get_field_custom_e(self, e, x=None, k=None, dk=None):
+        e = e.detach().cpu().clone()
+        x = torch.tensor(x).view(-1, 1) if x is not None else None
+        k = torch.tensor(k).view(-1, 1) if k is not None else None
+        dk = torch.tensor(dk).view(-1, 1) if dk is not None else None
+        h = self.get_h(e, x, k, dk)
         evolution = self.get_evolution_operator(e, h)
-        field = self.get_field_from_evolution(evolution)
+        field = self.get_field_from_evolution(evolution, k)
         return field
     
     def _store_field(self):
