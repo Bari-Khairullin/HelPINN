@@ -78,7 +78,7 @@ class LieGeneratorsPINN(Trainer):
     ):
             if opt_steps is None:
                 opt_steps = [
-                    (torch.optim.Adam(self.model.parameters(), lr=1e-1, amsgrad=True), 1000),
+                    (torch.optim.Adam(self.model.parameters(), lr=1e-1, amsgrad=True), 500),
                     (torch.optim.LBFGS(self.model.parameters(), lr=1e-1), 100)
                 ]
 
