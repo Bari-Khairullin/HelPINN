@@ -121,7 +121,7 @@ class LieGeneratorsSolver1D:
         if k is None:
             k = self.k
         Y = evolution[:,:, 1]
-        Y = Y / Y[-1, 1]
+        Y = Y / Y[-1, 1] * np.sqrt(k[-1])
         field = (Y[:, 0] + Y[:, 1]) / torch.sqrt(k).flatten()
         return field.flip([0])
     
