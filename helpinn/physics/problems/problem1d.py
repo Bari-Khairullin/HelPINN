@@ -134,10 +134,12 @@ class Problem1D(ABC):
         if self.wave_type == "s":
             x = self.z
         elif self.wave_type == "p":
-            dz = np.diff(self.z)
-            increments = self.eps[:-1] * dz
-            cumulative = np.cumsum(increments)
-            cumulative = np.concatenate(([0.0], cumulative))
+            dz = np.zeros_like(self.z)
+            dz[:-1] = np.diff(self.z)
+            dz[-1] = dz[-2]
+            increments = self.eps * dz
+            cumulative = np.zeros_like(self.z, dtype=np_complex)
+            cumulative[1:] = np.cumsum(0.5 * (increments[:-1]+increments[1:]))
             start = self.z[0]
             x = (start + cumulative).astype(np_complex)
         else:
