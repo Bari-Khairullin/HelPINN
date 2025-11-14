@@ -31,6 +31,7 @@ class Problem1D(ABC):
     densify: float = 10.0
     strat: str = "linear"
     amount_pts: int = None
+    step_size: float = None
     def __post_init__(self) -> None:
 
         # unpack parameters
@@ -39,6 +40,7 @@ class Problem1D(ABC):
         z_plasma = self.z_plasma
         z_smoothing = self.z_smoothing
         amount_pts = self.amount_pts
+        step_size = self.step_size
 
         # post init
         if z_plasma is None:
@@ -61,7 +63,8 @@ class Problem1D(ABC):
         self.k2 = self.eps * self.k_L**2
         self.k = np.sqrt(self.k2).astype(np_complex)
         self.x, self.k2_angle = self._adjust_polarization_angle()
-        self.dx, self.dk, self.dk2 = self._compute_derivatives()
+        self.k_angle = np.sqrt(self.k2_angle).astype(np_complex)
+        self.dx, self.dk_angle, self.dk2_angle = self._compute_derivatives()
         pass
 
     @abstractmethod
@@ -71,6 +74,9 @@ class Problem1D(ABC):
     # ---- Sampling utilities -------------------------------------------------
 
     def _estimate_default_points(self) -> int:
+        if self.step_size is not None:
+            pts = math.ceil(self.sim_size / self.step_size)
+            return max(2, pts)
         scale = max(
             1.0, 
             np.sqrt(np.abs(self.eps_plasma)), 
@@ -122,16 +128,18 @@ class Problem1D(ABC):
     # ---- Wave polarisation handling ----------------------------------------
 
     def _adjust_polarization_angle(self) -> Tuple[np.ndarray, np.ndarray]:
-        kappa2 = self.k_L**2 * np.sin(self.theta) ** 2
+        kappa2 = self.k_L**2 * np.sin(self.theta) ** 2 * self.eps_in
         k2_angle = (self.k2 - kappa2).astype(np_complex)
 
         if self.wave_type == "s":
             x = self.z
         elif self.wave_type == "p":
-            x_vals = [self.z[0].item()]
-            for i in range(len(self.z) - 1):
-                x_vals.append(x_vals[i] + self.eps[i] * (self.z[i + 1] - self.z[i]))
-            x = np.array(x_vals, dtype=np_float)
+            dz = np.diff(self.z)
+            increments = self.eps[:-1] * dz
+            cumulative = np.cumsum(increments)
+            cumulative = np.concatenate(([0.0], cumulative))
+            start = self.z[0]
+            x = (start + cumulative).astype(np_complex)
         else:
             raise ValueError("wave_type must be 's' or 'p'.")
         return x, k2_angle
@@ -140,7 +148,7 @@ class Problem1D(ABC):
         """Compute centered finite-difference derivatives of k and k^2."""
         x = self.x
         k2 = self.k2_angle
-        k = self.k
+        k = self.k_angle
 
         dx = np.diff(x, prepend=x[0], append=x[-1])
         dx[0] = x[1] - x[0]
@@ -236,21 +244,23 @@ class Problem1D(ABC):
 
         smoothed_eps = np.zeros_like(z, dtype=np_complex)
 
-        mask = z < zs0
+        mask = z <= zs0
         smoothed_eps[mask] += eps_in
 
-        mask = (z >= zs0) & (z < zp0)
-        eps_high = eps[mask][-1]
-        smoothed_eps[mask] += eps_in + (z[mask] - zs0) * (eps_high - eps_in) / (zp0 - zs0)
+        if zs0 != zp0:
+            mask = (z > zs0) & (z <= zp0)
+            eps_high = eps[mask][-1]
+            smoothed_eps[mask] += eps_in + (z[mask] - zs0) * (eps_high - eps_in) / (zp0 - zs0)
 
-        mask = (z >= zp0) & (z <= zp1)
+        mask = (z > zp0) & (z < zp1)
         smoothed_eps[mask] += eps[mask]
 
-        mask = (z > zp1) & (z <= zs1)
-        eps_high = eps[mask][0]
-        smoothed_eps[mask] += eps_high + (z[mask] - zp1) * (eps_out - eps_high) / (zs1 - zp1)
+        if zp1 != zs1:
+            mask = (z >= zp1) & (z < zs1)
+            eps_high = eps[mask][0]
+            smoothed_eps[mask] += eps_high + (z[mask] - zp1) * (eps_out - eps_high) / (zs1 - zp1)
 
-        mask = z > zs1
+        mask = z >= zs1
         smoothed_eps[mask] += eps_out
 
         return smoothed_eps

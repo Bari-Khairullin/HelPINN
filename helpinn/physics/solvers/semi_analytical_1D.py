@@ -25,9 +25,8 @@ class SemiAnalyticalSolver1D:
         """
         z = problem.z
         x = problem.x
-        k = problem.k
-        k2 = problem.k2
-        eps = problem.eps
+        k = problem.k_angle
+        k2 = problem.k2_angle
 
         # regimes to be applied, analysis based on dk/dx
         regimes_dict = {
@@ -80,7 +79,6 @@ class SemiAnalyticalSolver1D:
         self.x = x
         self.k2 = k2
         self.k = k
-        self.eps = eps
 
         self.regimes = regimes
         self.intervals = intervals
