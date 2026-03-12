@@ -165,3 +165,10 @@ experiments/*
 #.idea/
 helpinn/.DS_Store
 .DS_Store
+
+# Generated benchmark outputs
+runs/
+artifacts/
+*.npz
+*.pt
+*.pth
