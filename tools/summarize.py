@@ -12,7 +12,6 @@ import numpy as np
 
 METRICS = (
     "relative_field_l2", "error_R", "error_T", "error_A",
-    "training_s", "prediction_s", "reference_s",
 )
 
 
@@ -83,12 +82,27 @@ def aggregate(runs):
             "within_10pct_field_l2": sum(row["relative_field_l2"] <= 0.1 for row in comparable),
         }
         for metric in METRICS:
-            rows = {row["case"]: row for row in group}.values() if metric == "reference_s" else group
-            values = [row[metric] for row in rows if row.get(metric) is not None]
+            values = [row[metric] for row in group if row.get(metric) is not None]
             record[f"{metric}_median"] = float(np.median(values)) if values else None
             record[f"{metric}_p90"] = float(np.quantile(values, 0.9)) if values else None
         output.append(record)
     return output
+
+
+def timings(runs):
+    groups = defaultdict(list)
+    for row in runs:
+        if row["status"] == "ok":
+            groups[row["method"], row["variant"], row["device"]].append(row)
+    result = []
+    for (method, variant, device), group in sorted(groups.items()):
+        result.append({
+            "method": method, "variant": variant, "device": device,
+            "count": len(group),
+            "training_s_median": float(np.median([row["training_s"] for row in group])),
+            "prediction_s_median": float(np.median([row["prediction_s"] for row in group])),
+        })
+    return result
 
 
 def paired(runs):
@@ -192,12 +206,16 @@ def plot_fields(root, runs, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
+    parser.add_argument("--require-complete", action="store_true")
     args = parser.parse_args()
     runs = read_runs(args.root)
+    if args.require_complete and any(row["status"] == "pending" for row in runs):
+        parser.error("benchmark still has pending jobs")
     output = args.root / "report"
     output.mkdir(exist_ok=True)
     write_csv(output / "runs.csv", runs)
     write_csv(output / "summary.csv", aggregate(runs))
+    write_csv(output / "timings.csv", timings(runs))
     deltas = paired(runs)
     write_csv(output / "ablations.csv", deltas)
     write_overview(output / "overview.md", runs, deltas)

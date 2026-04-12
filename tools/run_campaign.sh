@@ -34,4 +34,4 @@ run_shards() {
 run_shards pilot
 run_shards full
 "$python" -m tools.refine_references "$output" --workers "$workers"
-"$python" tools/summarize.py "$output"
+"$python" tools/summarize.py "$output" --require-complete
