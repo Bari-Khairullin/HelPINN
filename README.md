@@ -62,3 +62,41 @@ a finite prediction as a successful physical solution.
 The output directory holds reference fields, run manifests, logs, metrics and
 figures. The `report/` subdirectory holds CSV tables, near-critical field plots
 and paired ablations. These are generated artefacts and belong outside Git.
+
+## Local Riccati PINN
+
+The local solver splits the domain at each material interface and uses at least
+four cells per exterior vacuum wavelength within each material segment. Each
+cell has a fixed tanh hidden layer and complex output weights trained by
+Levenberg–Marquardt on the Riccati equation residual. The outgoing condition
+and continuity across cells are imposed exactly. Gauss–Legendre quadrature
+recovers the field from the trained ratio. Training uses the analytic material
+profile, with no samples of a reference field.
+
+Evaluate the solver against the existing benchmark archive (its
+`manifest.json`, `reference/`, and, where available, `reference-midpoint/`):
+
+```bash
+python -m scripts.evaluate_local_riccati runs/benchmark \
+  --output runs/benchmark/report/local-riccati.csv
+```
+
+Add `--pilot` to evaluate the 12 designated pilot cases. The script writes
+per-case complex field errors and absolute R/T/A errors and exits nonzero
+if any field error exceeds 1%. The local model is deterministic. The report
+contains one result per physical case.
+
+### Benchmark rerun
+
+From the repository root, use the Python environment with PlasmaTorch at
+`0cfc6c186b173bd8826c5a1c3802221d08ea18e7`. Pass the original output directory
+and a separate destination. The runner resumes from completed job JSON files.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -m scripts.rerun_benchmark ORIGINAL_OUTPUT RERUN_OUTPUT --workers 8
+python -m scripts.report_rerun RERUN_OUTPUT
+```
+
+The timing ablations run sequentially after the parallel stages. The reporting
+command requires all jobs unless `--partial` is supplied.

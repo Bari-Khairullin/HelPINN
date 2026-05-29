@@ -95,7 +95,7 @@ def tm_case():
                 1.33**2, 1.0, 1.01 * np.arcsin(1 / 1.33), "p", 10, 50, 50)
 
 
-def plasma_reference(case, z, resolution):
+def plasma_reference(case, z, resolution, *, exact_zero_te=False):
     """Return incident-normalized complex u on z and boundary-plane amplitudes."""
     from plast import Plasma, Pulse, Solver
 
@@ -109,7 +109,15 @@ def plasma_reference(case, z, resolution):
     )
     with torch.no_grad(), warnings.catch_warnings(record=True) as messages:
         warnings.simplefilter("always")
-        result = Solver(plasma, pulse).solve(track_all_nodes=True)
+        solver = Solver(plasma, pulse)
+        if exact_zero_te:
+            if case.polarization != "s" or case.angle != 0:
+                raise ValueError("The zero-permittivity continuation requires normal TE.")
+            zero = solver.wavenumber_longitudinal == 0
+            # At k=0 the physical-basis step is exact (constant derivative).
+            # A duplicate interface node has dx=0 and preserves both components.
+            solver.adiabatic_mask[:, 1:] &= ~(zero[:, :-1] | zero[:, 1:])
+        result = solver.solve(track_all_nodes=True)
     field = np.interp(z, grid, result.u_nodes[0].numpy())
     r, t = result.R.item(), result.T.item()
     return field, np.array([r, t]), sorted({str(item.message) for item in messages})
