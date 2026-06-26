@@ -1,6 +1,7 @@
 from helpinn.physics.problems.problem1d import Problem1D
-from helpinn.physics.solvers import SemiAnalyticalSolver1D
-from helpinn.torch.equations import *
+import numpy as np
+
+from helpinn.torch.equations import DataEqn, HelmholtzEqn, Lp, TBC_1D_Left, TBC_1D_Right
 from helpinn.torch.dataset import Dataset
 from helpinn.torch.models import FNN, ViewComplex
 from helpinn.torch.activations import ABU
@@ -29,7 +30,7 @@ class HelmholtzDirectPINN(Trainer):
         bc_right_k = torch.tensor(bc_right_k, requires_grad=False, device=device).view(-1, 1)
 
         x = torch.tensor(problem.x, requires_grad=True, device=device).view(-1, 1)
-        k2 = torch.tensor(problem.k2, requires_grad=False, device=device).view(-1, 1)
+        k2 = torch.tensor(problem.k2_angle, requires_grad=False, device=device).view(-1, 1)
 
         train_eqns = []
         val_eqns = []
@@ -59,8 +60,8 @@ class HelmholtzDirectPINN(Trainer):
             fourier_features = FourierFeatures(
                 input_dim=1,
                 fourier_dim=fourier_dim,
-                mean=np.mean(np.abs(problem.k)),
-                std=np.std(np.abs(problem.k))
+                mean=np.mean(np.abs(problem.k_angle)),
+                std=np.std(np.abs(problem.k_angle))
             )
             fnn = FNN(
                 input_dim=input_dim,

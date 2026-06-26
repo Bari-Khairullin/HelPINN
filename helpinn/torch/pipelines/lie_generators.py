@@ -1,108 +1,73 @@
+import numpy as np
 import torch
+from torch import nn
 
-from helpinn.physics.problems import *
-from helpinn.physics.solvers import LieGeneratorsSolver1D
-from helpinn.torch.activations import *
 from helpinn.torch.dataset import Dataset
-from helpinn.torch.equations import *
-from helpinn.torch.models import FNN, ViewComplex, FourierFeatures
+from helpinn.torch.equations import Lp, Riccati, ZeroBC, reconstruct_field
+from helpinn.torch.models import FNN, FourierFeatures, ViewComplex
 from helpinn.torch.training import Trainer
-from helpinn.torch.equations import Lp
+
 
 class LieGeneratorsPINN(Trainer):
-    def __init__(
-            self,
-            problem: Problem1D,
-            u_true: np.array=None,
-            e_true: np.array=None,
-            model: nn.Module=None,
-            device: str='cpu'
-    ):
-        x = torch.tensor(problem.x, requires_grad=True, device=device).view(-1, 1)
-        k = torch.tensor(problem.k, requires_grad=False, device=device).view(-1, 1)
-        dk = torch.tensor(problem.dk, requires_grad=False, device=device).view(-1, 1)
+    """Train a reflection ratio in a constant carrier basis with equal exteriors."""
 
-        train_eqns = []
-        val_eqns = []
-
-        train_eqns.append(Riccati(
-            "RiccatiPDE", Lp(), 1, x, k, dk
-        ))
-        if e_true is not None:
-            val_eqns.append(DataEqn(
-                "RicattiData", Lp(), 1, x, e_true
-            ))
-        if u_true is not None:
-            val_eqns.append(HelmholtzFromRicattiData(
-                "HelmholtzData", Lp(), 1, problem, u_true
-            ))
-        train_ds = Dataset(train_eqns)
-        val_ds = Dataset(val_eqns)
-
-        if model is None:
-            fourier_dim = 4
-            input_dim = 1 + 2 * fourier_dim
-            fourier_features = FourierFeatures(
-                input_dim=1,
-                fourier_dim=fourier_dim,
-                mean=np.mean(np.abs(problem.k)),
-                std=np.std(np.abs(problem.k))
-            )
-            fnn = FNN(
-                input_dim=input_dim,
-                output_dim=2,
-                hidden_layers=[16, 16, 16, 16],
-                activation_funcs=[ABU(), ABU(), ABU(), ABU()],
-                dtype=torch_float
-            )
-            postprocess = ViewComplex()
-            hardbc = HardConstraint(problem.x, 0.0, 0.0+0.0j)
-
-            model = nn.Sequential(fourier_features, fnn, postprocess, hardbc).to(device)
-
-        super().__init__(model)
-        
-        self.train_ds = train_ds
-        self.val_ds = val_ds
+    def __init__(self, problem, model=None, device="cpu"):
+        if problem.wave_type != "s" or not np.isclose(
+            problem.k2_angle[0], problem.k2_angle[-1]
+        ):
+            raise ValueError("Lie/Riccati requires TE and equal exterior wavenumbers.")
+        self.carrier = float(np.sqrt(problem.k2_angle[0]).real)
+        if self.carrier <= 0:
+            raise ValueError("Lie/Riccati requires a propagating exterior.")
         self.device = device
         self.problem = problem
-        self.e_true = e_true
-        self.u_true = u_true
-        self.e_to_u = lambda e: LieGeneratorsSolver1D().get_field_custom_e(e, x, k, dk)
-        pass
-
-    def solve(
-            self,
-            opt_steps=None,
-            val_step: int=10
-    ):
-            if opt_steps is None:
-                opt_steps = [
-                    (torch.optim.Adam(self.model.parameters(), lr=1e-1, amsgrad=True), 500),
-                    (torch.optim.LBFGS(self.model.parameters(), lr=1e-1), 100)
-                ]
-
-            super().fit(
-                opt_steps=opt_steps,
-                train_ds=self.train_ds,
-                val_ds=self.val_ds,
-                val_step=val_step
+        y = torch.tensor(
+            problem.x[-1] - problem.x[::-1].copy(), device=device, requires_grad=True
+        ).reshape(-1, 1)
+        contrast = self._contrast(problem.k2_angle)
+        self.train_ds = Dataset([
+            Riccati("PDE", Lp(), 1, y, contrast[:, None], self.carrier),
+            ZeroBC("TBC_out", Lp(), 10, device=device),
+        ])
+        if model is None:
+            features = FourierFeatures(1, 4, self.carrier, self.carrier / 4)
+            model = nn.Sequential(
+                features,
+                FNN(features.out_dim, 2, [16] * 4, [nn.Tanh() for _ in range(4)]),
+                ViewComplex(),
             )
+        super().__init__(model.to(device))
 
-            pass
-    
-    def field(self, x: torch.Tensor=None) -> torch.Tensor:
-        """Predict the field at given locations x.
+    def _contrast(self, k2):
+        return torch.as_tensor(
+            (k2[::-1].copy() - self.carrier**2) / (2 * self.carrier),
+            dtype=torch.complex64,
+            device=self.device,
+        )
 
-        Args:
-            x (torch.Tensor): Locations to predict the field at.
+    def solve(self, opt_steps=None, val_step=10):
+        if opt_steps is None:
+            opt_steps = [
+                (torch.optim.Adam(self.model.parameters(), lr=1e-2), 500),
+                (torch.optim.LBFGS(self.model.parameters(), lr=0.1), 100),
+            ]
+        self.fit(opt_steps, self.train_ds, val_step=val_step)
 
-        Returns:
-            torch.Tensor: Predicted field values at locations x.
-        """
-        x = self.problem.x if x is None else x
-        x = torch.tensor(x, requires_grad=False, device=self.device).view(-1, 1)
-        with torch.no_grad():
-            e_pred = self.model(x)
-        u_pred = self.e_to_u(e_pred)
-        return u_pred
+    @torch.no_grad()
+    def scattering(self, x, k2):
+        x = torch.as_tensor(x, dtype=torch.float32, device=self.device)
+        y = x[-1] - x.flip(0)
+        ratio = self.model(y[:, None]).flatten()
+        field, reflection, forward = reconstruct_field(
+            y, self._contrast(k2), self.carrier, ratio
+        )
+        return field, reflection, forward * (1 + ratio[0])
+
+    def field(self, x=None):
+        if x is None:
+            return self.scattering(self.problem.x, self.problem.k2_angle)[0]
+        if np.iscomplexobj(self.problem.x):
+            raise ValueError("An explicit field grid requires real coordinates.")
+        x = np.asarray(x)
+        k2 = np.interp(x, self.problem.x, self.problem.k2_angle)
+        return self.scattering(x, k2)[0]

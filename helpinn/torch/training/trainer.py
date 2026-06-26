@@ -1,6 +1,5 @@
 import torch
 from torch import nn
-import softadapt
 
 from helpinn.torch.dataset import Dataset
 from helpinn.utils.dtypes import *
@@ -137,8 +136,10 @@ class Trainer:
             train_ds: Dataset,
             val_ds: Dataset=None,
             val_step: int=np.inf,
-            softadapt_object: softadapt=None,
-            min_train_loss: float=-np.inf
+            softadapt_object=None,
+            min_train_loss: float=-np.inf,
+            progress: bool=True,
+            base_weights=None
     ):
         """Iteratively train the model.
         At the end of all epochs
@@ -170,7 +171,7 @@ class Trainer:
         self.best_model_state = self.model.state_dict()
 
         for optimizer, epochs in opt_steps:
-            pbar = tqdm(range(epochs), leave=False)
+            pbar = tqdm(range(epochs), leave=False, disable=not progress)
             
             for epoch in pbar:
                 pbar.set_description(f'Train={train_loss:e}\t Val={val_loss:e}')
@@ -178,9 +179,8 @@ class Trainer:
                 train_step(train_ds, optimizer)
                 train_loss = self.loss_history['train']['total'][-1]
                 train_loss_iter_after_best += 1
-                if np.isnan(train_loss):
-                    print('NaN loss encountered, stopping training.')
-                    break
+                if not np.isfinite(train_loss):
+                    raise FloatingPointError('Non-finite training loss')
                 
                 if train_loss < best_train_loss:
                     best_train_loss = train_loss
@@ -208,17 +208,16 @@ class Trainer:
                         weights = softadapt_object.get_component_weights(
                             *loss_histories, verbose=False
                         )
+                        if base_weights is not None:
+                            weights = [base * factor for base, factor in zip(base_weights, weights)]
                         train_ds.update_weights(weights)
 
-            print("Restoring best model state...")
             for _ in range(train_loss_iter_after_best):
                 for key, val in self.loss_history['train'].items():
                     self.loss_history['train'][key].pop(-1)
-            print(f"Removed {train_loss_iter_after_best} train loss points.")
             for _ in range(val_loss_iter_after_best):
                 for key, val in self.loss_history['val'].items():
                     self.loss_history['val'][key].pop(-1)
-            print(f"Removed {val_loss_iter_after_best} val loss points.")
 
             self.model.load_state_dict(self.best_model_state)
         pass
