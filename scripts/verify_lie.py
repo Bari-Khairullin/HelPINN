@@ -123,7 +123,7 @@ def main():
     rows, arms = load_results(args.root, args.reference_root)
     fields = sorted({key for row in rows for key in row})
     with (args.root / "runs.csv").open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     report = {
