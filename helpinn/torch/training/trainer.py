@@ -139,7 +139,8 @@ class Trainer:
             softadapt_object=None,
             min_train_loss: float=-np.inf,
             progress: bool=True,
-            base_weights=None
+            base_weights=None,
+            before_step=None,
     ):
         """Iteratively train the model.
         At the end of all epochs
@@ -176,6 +177,8 @@ class Trainer:
             for epoch in pbar:
                 pbar.set_description(f'Train={train_loss:e}\t Val={val_loss:e}')
 
+                if before_step is not None:
+                    before_step(optimizer)
                 train_step(train_ds, optimizer)
                 train_loss = self.loss_history['train']['total'][-1]
                 train_loss_iter_after_best += 1

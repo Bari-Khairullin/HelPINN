@@ -100,3 +100,31 @@ python -m scripts.report_rerun RERUN_OUTPUT
 
 The timing ablations run sequentially after the parallel stages. The reporting
 command requires all jobs unless `--partial` is supplied.
+
+## Architecture and spatial weighting comparisons
+
+From the repository root, use `ssh homepc` when available. Run with one BLAS
+and PyTorch thread per worker:
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m scripts.run_experiments ARCHIVE CRITICAL_REFERENCE_DIR runs/follow-up --workers 8
+python -m scripts.summarize_experiments ARCHIVE runs/follow-up --prior PREVIOUS_RERUN/jobs
+```
+
+`ARCHIVE` is the original benchmark directory. `CRITICAL_REFERENCE_DIR` is
+the `reference/` directory from the benchmark rerun, with the archived fields at
+densities 0.99 and 1.01, three collision rates, and thickness 6 wavelengths.
+Use the same inputs and output directory to resume. The runner estimates
+remaining time after a pilot and records progress in `progress.json`.
+Each job stores an atomic JSON checkpoint and, for finite results, the
+predicted field and scattering amplitudes. Baseline architecture jobs are
+shared across all three architecture comparisons.
+
+To run one comparison, replace `scripts.run_experiments` with
+`scripts.compare_depth`, `scripts.compare_activations`,
+`scripts.compare_initialization`, `scripts.causal_direct`,
+`scripts.causal_global_riccati` or `scripts.causal_local_riccati`.
+For causal comparisons, both arms use the same spatial groups and
+optimization schedule. The local comparison uses four LM blocks per cell
+in both arms. The existing local benchmark still uses its single LM fit.

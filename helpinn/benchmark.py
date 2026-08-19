@@ -190,7 +190,8 @@ class AdaptiveWeights:
         return (len(histories) * torch.softmax(progress.clamp(-2, 2), 0)).tolist()
 
 
-def train(case, z, config, method, variant, seed, device, target=None):
+def train(case, z, config, method, variant, seed, device, target=None, *,
+          causal_epsilon=None, audit=None):
     torch.manual_seed(seed)
     model = build_model(2 * np.pi / case.wavelength, config, variant).to(device)
     if method == "fit":
@@ -211,6 +212,22 @@ def train(case, z, config, method, variant, seed, device, target=None):
             equations["TBC_out"].weight = 10 / problem.carrier**2
         else:
             equations["PDE"].weight = 1 / problem.carrier**2
+    before_step = None
+    if causal_epsilon is not None:
+        from helpinn.torch.training.spatial_weights import SpatialResidualNorm
+
+        if method not in ("direct", "lie") or variant != "baseline":
+            raise ValueError("Spatial weights require a baseline direct or global Riccati PINN.")
+        pde = equations["PDE"]
+        coords = pde.x if method == "direct" else pde.y
+        norm = SpatialResidualNorm(coords.detach().flatten(), scale=pde.weight,
+                                   epsilon=causal_epsilon)
+        pde.norm = norm
+
+        def before_step(optimizer):
+            if isinstance(optimizer, torch.optim.LBFGS):
+                norm.freeze(pde.get_pointwise_residual(model))
+
     initial_weights = [eq.weight for eq in equations]
 
     def sync():
@@ -226,9 +243,12 @@ def train(case, z, config, method, variant, seed, device, target=None):
     pipeline.fit(
         [(adam, config["adam_steps"]), (lbfgs, config["lbfgs_steps"])],
         equations, softadapt_object=adaptive, progress=False, base_weights=initial_weights,
+        before_step=before_step,
     )
     sync()
     training_s = perf_counter() - start
+    if causal_epsilon is not None and audit is not None:
+        audit["min_weight"] = norm.min_weight
 
     start = perf_counter()
     if method == "lie":

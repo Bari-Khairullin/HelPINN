@@ -9,6 +9,8 @@ from numpy.polynomial.legendre import leggauss
 from scipy.linalg import solve_triangular
 from scipy.optimize import least_squares
 
+from helpinn.torch.training.spatial_weights import causal_weights
+
 
 @dataclass(frozen=True)
 class LocalNetwork:
@@ -26,7 +28,8 @@ class LocalNetwork:
         return basis @ self.transform, derivative @ self.transform
 
 
-def solve_local_riccati(case, z, *, width=10, cells_per_wavelength=4, audit=None):
+def solve_local_riccati(case, z, *, width=10, cells_per_wavelength=4, audit=None,
+                        causal_epsilon=None):
     """Minimize only the Riccati residual, enforcing continuity exactly.
 
     Sweep from the outgoing boundary toward the incident boundary. Each neural
@@ -50,6 +53,8 @@ def solve_local_riccati(case, z, *, width=10, cells_per_wavelength=4, audit=None
     field = np.empty(z.shape, dtype=np.complex128)
     optimization_s = reconstruction_s = collocation_gap = quadrature_gap = 0.0
     collocation_tail = 0.0
+    min_weight = 1.0
+    max_continuity_gap = 0.0
     for left, right, epsilon in reversed(case.segments()):
         edges = np.linspace(right, left, 1 + max(
             1, int(np.ceil((right - left) / case.wavelength * cells_per_wavelength))
@@ -80,11 +85,28 @@ def solve_local_riccati(case, z, *, width=10, cells_per_wavelength=4, audit=None
                 residual = derivative @ weights - linear * values - 1j * contrast * (1 + values)**2
                 return np.r_[residual.real, residual.imag]
 
-            result = least_squares(
-                equation, np.zeros(2 * width), jac=lambda p: equation(p, jacobian=True),
-                method="lm", ftol=1e-12, xtol=1e-12, gtol=1e-12,
-            )
-            if not result.success:
+            parameters = np.zeros(2 * width)
+            options = dict(method="lm", ftol=1e-12, xtol=1e-12, gtol=1e-12)
+            if causal_epsilon is None:
+                result = least_squares(equation, parameters,
+                                       jac=lambda p: equation(p, jacobian=True), **options)
+            else:
+                groups = np.array_split(np.arange(len(nodes)), 4)
+                for _ in range(4):
+                    real, imag = np.split(equation(parameters), 2)
+                    squares = (real**2 + imag**2) / carrier**2
+                    losses = np.array([squares[group].mean() for group in groups])
+                    weights = causal_weights(losses, causal_epsilon)
+                    min_weight = min(min_weight, float(weights[-1]))
+                    scales = np.repeat(np.sqrt(weights), [len(group) for group in groups])
+                    scales = np.tile(scales, 2)
+                    result = least_squares(
+                        lambda p: scales * equation(p), parameters,
+                        jac=lambda p: scales[:, None] * equation(p, jacobian=True),
+                        max_nfev=15, **options,
+                    )
+                    parameters = result.x
+            if not result.success and not (causal_epsilon is not None and result.status == 0):
                 raise RuntimeError(f"Local Riccati optimization failed at z={start}: {result.message}")
             optimization_s += perf_counter() - started
             started = perf_counter()
@@ -103,6 +125,9 @@ def solve_local_riccati(case, z, *, width=10, cells_per_wavelength=4, audit=None
                 (carrier + contrast_at_points * (1 + values_at_points)) @ quadrature_w
             )
             field[mask] = np.exp(log_amplitudes[:-1]) * (1 + values[:-1])
+            if audit is not None and causal_epsilon is not None:
+                incoming = ratio + (network.features(np.array([0.0]))[0] @ weights)[0]
+                max_continuity_gap = max(max_continuity_gap, abs(incoming - ratio))
             ratio = values[-1]
             log_forward = log_amplitudes[-1]
             reconstruction_s += perf_counter() - started
@@ -112,4 +137,6 @@ def solve_local_riccati(case, z, *, width=10, cells_per_wavelength=4, audit=None
     if audit is not None:
         audit.update(optimization_s=optimization_s,
                      reconstruction_s=reconstruction_s + perf_counter() - started)
+    if audit is not None and causal_epsilon is not None:
+        audit.update(min_weight=min_weight, continuity_gap=max_continuity_gap)
     return field, amplitudes
