@@ -95,7 +95,7 @@ def tm_case():
                 1.33**2, 1.0, 1.01 * np.arcsin(1 / 1.33), "p", 10, 50, 50)
 
 
-def plasma_reference(case, z, resolution):
+def plasma_reference(case, z, resolution, *, exact_zero_te=False):
     """Return incident-normalized complex u on z and boundary-plane amplitudes."""
     from plast import Plasma, Pulse, Solver
 
@@ -109,7 +109,15 @@ def plasma_reference(case, z, resolution):
     )
     with torch.no_grad(), warnings.catch_warnings(record=True) as messages:
         warnings.simplefilter("always")
-        result = Solver(plasma, pulse).solve(track_all_nodes=True)
+        solver = Solver(plasma, pulse)
+        if exact_zero_te:
+            if case.polarization != "s" or case.angle != 0:
+                raise ValueError("The zero-permittivity continuation requires normal TE.")
+            zero = solver.wavenumber_longitudinal == 0
+            # At k=0 the physical-basis step is exact (constant derivative).
+            # A duplicate interface node has dx=0 and preserves both components.
+            solver.adiabatic_mask[:, 1:] &= ~(zero[:, :-1] | zero[:, 1:])
+        result = solver.solve(track_all_nodes=True)
     field = np.interp(z, grid, result.u_nodes[0].numpy())
     r, t = result.R.item(), result.T.item()
     return field, np.array([r, t]), sorted({str(item.message) for item in messages})
@@ -182,7 +190,8 @@ class AdaptiveWeights:
         return (len(histories) * torch.softmax(progress.clamp(-2, 2), 0)).tolist()
 
 
-def train(case, z, config, method, variant, seed, device, target=None, *, model_factory=build_model):
+def train(case, z, config, method, variant, seed, device, target=None, *,
+          causal_epsilon=None, audit=None, model_factory=build_model):
     torch.manual_seed(seed)
     model = model_factory(2 * np.pi / case.wavelength, config, variant).to(device)
     if method == "fit":
@@ -203,6 +212,22 @@ def train(case, z, config, method, variant, seed, device, target=None, *, model_
             equations["TBC_out"].weight = 10 / problem.carrier**2
         else:
             equations["PDE"].weight = 1 / problem.carrier**2
+    before_step = None
+    if causal_epsilon is not None:
+        from helpinn.torch.training.spatial_weights import SpatialResidualNorm
+
+        if method not in ("direct", "lie") or variant != "baseline":
+            raise ValueError("Spatial weights require a baseline direct or global Riccati PINN.")
+        pde = equations["PDE"]
+        coords = pde.x if method == "direct" else pde.y
+        norm = SpatialResidualNorm(coords.detach().flatten(), scale=pde.weight,
+                                   epsilon=causal_epsilon)
+        pde.norm = norm
+
+        def before_step(optimizer):
+            if isinstance(optimizer, torch.optim.LBFGS):
+                norm.freeze(pde.get_pointwise_residual(model))
+
     initial_weights = [eq.weight for eq in equations]
 
     def sync():
@@ -218,9 +243,12 @@ def train(case, z, config, method, variant, seed, device, target=None, *, model_
     pipeline.fit(
         [(adam, config["adam_steps"]), (lbfgs, config["lbfgs_steps"])],
         equations, softadapt_object=adaptive, progress=False, base_weights=initial_weights,
+        before_step=before_step,
     )
     sync()
     training_s = perf_counter() - start
+    if causal_epsilon is not None and audit is not None:
+        audit["min_weight"] = norm.min_weight
 
     start = perf_counter()
     if method == "lie":
