@@ -168,3 +168,6 @@ artifacts/
 *.npz
 *.pt
 *.pth
+
+# Generated benchmark results
+/benchmarks/
