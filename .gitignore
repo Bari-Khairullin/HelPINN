@@ -171,3 +171,6 @@ artifacts/
 
 # Generated benchmark results
 /benchmarks/
+
+# Local experiment configuration
+/configs/
