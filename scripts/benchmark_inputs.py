@@ -3,6 +3,7 @@
 import itertools
 import json
 import os
+import tomllib
 
 import numpy as np
 
@@ -11,6 +12,26 @@ from helpinn.benchmark import Case
 
 PROFILES = ("slab", "linear", "step", "exponential")
 REGIMES = {"under": (21, 0.2, 0.8), "near": (22, 0.9, 1.1), "over": (21, 1.2, 3)}
+
+
+DEFAULT_CONFIG = {
+    "sampler_seed": 252200743,
+    "seeds": (17, 37, 71),
+    "collocation": 192,
+    "reference_points_per_wavelength": 64,
+    "reference_tolerance": 0.003,
+    "adam_steps": 300,
+    "lbfgs_steps": 20,
+    "width": 32,
+    "depth": 4,
+}
+
+
+def load_config(path=None):
+    config = {**DEFAULT_CONFIG, "seeds": list(DEFAULT_CONFIG["seeds"])}
+    if path is not None:
+        config.update(tomllib.loads(path.read_text()))
+    return config
 
 
 def dump(path, value):

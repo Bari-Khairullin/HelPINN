@@ -3,26 +3,25 @@
 import argparse
 import json
 from pathlib import Path
-import tomllib
 
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
 from helpinn.benchmark import checked_reference, relative_l2, tm_case, train
-from scripts.benchmark_inputs import case_grid, generate_cases, save_arrays
+from scripts.benchmark_inputs import case_grid, generate_cases, load_config, save_arrays
 
 
 def run(method):
     parser = argparse.ArgumentParser(description=f"Run the {method} HelPINN example.")
-    parser.add_argument("--config", type=Path, default=Path("configs/benchmark.toml"))
+    parser.add_argument("--config", type=Path, help="optional TOML overrides for the built-in defaults")
     parser.add_argument("--case", default=None)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--output", type=Path, default=Path("runs/examples") / method)
     args = parser.parse_args()
     torch.set_num_threads(1)
-    config = tomllib.loads(args.config.read_text())
+    config = load_config(args.config)
     cases = generate_cases(config)
     case_name = args.case or ("tm-critical-angle" if method == "fit" else "slab-under-00")
     case = tm_case() if case_name == "tm-critical-angle" else cases[case_name]

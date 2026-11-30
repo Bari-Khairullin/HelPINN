@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import platform
 import subprocess
-import tomllib
 
 import numpy as np
 import torch
@@ -20,28 +19,12 @@ from helpinn.benchmark import (
     Case, checked_reference, plasma_reference, relative_l2, tm_case, train,
 )
 
-PROFILES = ("slab", "linear", "step", "exponential")
-REGIMES = {"under": (21, 0.2, 0.8), "near": (22, 0.9, 1.1), "over": (21, 1.2, 3)}
+from scripts.benchmark_inputs import PROFILES, REGIMES, case_grid, dump, load_config, save_arrays
+
 METHODS = ("direct", "lie")
 VARIANTS = ("depth", "activation", "initialization", "adaptive")
 PINN_VERSION = 1
 PLASMA_COMMIT = "0cfc6c186b173bd8826c5a1c3802221d08ea18e7"
-
-
-def dump(path, value):
-    temp = path.with_suffix(path.suffix + f".{os.getpid()}.tmp")
-    temp.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
-    temp.replace(path)
-
-
-def save_arrays(path, **arrays):
-    temp = path.with_name(f"{path.stem}.{os.getpid()}.tmp.npz")
-    np.savez_compressed(temp, **arrays)
-    temp.replace(path)
-
-
-def case_grid(case):
-    return np.linspace(0, case.length, max(513, int(128 * case.length / case.wavelength) + 1))
 
 
 def generate(config):
@@ -188,7 +171,7 @@ def precompute(cases, config, output, workers):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("verify", "manifest", "pilot", "full", "references"))
-    parser.add_argument("--config", type=Path, default=Path("configs/benchmark.toml"))
+    parser.add_argument("--config", type=Path, help="optional TOML overrides for the built-in defaults")
     parser.add_argument("--output", type=Path, default=Path("runs/benchmark"))
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--reference-workers", type=int, default=1)
@@ -201,7 +184,7 @@ def main():
         return
     if not 0 <= args.shard < args.workers or args.reference_workers < 1:
         parser.error("invalid shard or worker count")
-    config = tomllib.loads(args.config.read_text())
+    config = load_config(args.config)
     cases, jobs = generate(config)
     prepare_output(args.output, config, cases, jobs)
     if args.stage == "manifest":

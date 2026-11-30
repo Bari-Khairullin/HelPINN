@@ -1,7 +1,6 @@
 """Paired one-seed comparison of five Lie/Riccati PINN configurations."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict
 from datetime import datetime, timezone
 from functools import partial
 from hashlib import sha256
@@ -105,10 +104,10 @@ def main():
     if seed != 17 or len(arms) != 5 or len(manifest["cases"]) != 200:
         raise ValueError("Expected five configurations on 200 cases using seed 17")
     tasks = []
-    for record in manifest["cases"]:
+    for index, record in enumerate(manifest["cases"]):
         case = benchmark.Case(**record["case"])
         reference = root / "reference" / f"{case.name}.npz"
-        if not reference.is_file():
+        if (not args.pilot_only or index < 2) and not reference.is_file():
             raise FileNotFoundError(reference)
         tasks.extend((case.name, case, reference, arm, manifest["config"]) for arm in arms)
     if len({(task[0], task[3]) for task in tasks}) != 1000:
